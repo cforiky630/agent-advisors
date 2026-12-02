@@ -14,7 +14,7 @@
 
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -22,43 +22,80 @@ import {
   readSkill,
   structuralIssues,
 } from "./lib/skill.mjs";
+import { defaultSkillRoots } from "./lib/runtime-roots.mjs";
 
 const HOME = homedir();
 const CWD = process.cwd();
 
-const DEFAULT_ROOTS = [
-  { scope: "claude-project", agent: "claude", path: join(CWD, ".claude", "skills") },
-  { scope: "claude-user", agent: "claude", path: join(HOME, ".claude", "skills") },
-  { scope: "cursor-project", agent: "cursor", path: join(CWD, ".cursor", "skills") },
-  { scope: "codex", agent: "codex", path: join(HOME, ".codex", "skills") },
-  { scope: "gemini", agent: "gemini", path: join(HOME, ".gemini", "skills") },
-  { scope: "cc-switch", agent: "store", path: join(HOME, ".cc-switch", "skills") },
-];
+const DEFAULT_ROOTS = defaultSkillRoots({ home: HOME, cwd: CWD });
+
+function containsPath(parent, child) {
+  const rel = relative(resolve(parent), resolve(child));
+  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
+}
+
+function enabledPluginSettings(home, cwd) {
+  const ancestors = [];
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    ancestors.unshift(dir);
+    if (dirname(dir) === dir) break;
+  }
+  const paths = [join(home, ".claude", "settings.json"), ...ancestors.flatMap((dir) =>
+    [join(dir, ".claude", "settings.json"), join(dir, ".claude", "settings.local.json")])];
+  const enabled = {};
+  for (const path of new Set(paths)) {
+    if (!existsSync(path)) continue;
+    const settings = JSON.parse(readFileSync(path, "utf8"));
+    for (const [id, value] of Object.entries(settings.enabledPlugins ?? {})) {
+      if (typeof value !== "boolean") throw new Error(`Invalid enabledPlugins value in ${path}`);
+      enabled[id] = value;
+    }
+  }
+  return enabled;
+}
 
 /**
- * Only plugins recorded as installed are loaded by the agent. Marketplace
- * checkouts are sources, not installed skills, so they must not be counted.
+ * Estimate the configured plugin surface for this project, not the entire cache.
+ * Managed settings, CLI flags and actual host loading still require observation.
  */
-export function installedPluginRoots(home = HOME) {
+export function installedPluginRoots(home = HOME, { cwd = CWD } = {}) {
   const registry = join(home, ".claude", "plugins", "installed_plugins.json");
   if (!existsSync(registry)) return [];
   try {
     const data = JSON.parse(readFileSync(registry, "utf8"));
+    const enabled = enabledPluginSettings(home, cwd);
     const roots = [];
     for (const [id, installs] of Object.entries(data.plugins ?? {})) {
-      for (const install of installs ?? []) {
+      const applicable = (installs ?? []).filter((install) => !["project", "local"].includes(install.scope) ||
+        (install.projectPath && containsPath(install.projectPath, cwd)));
+      const rank = (install) => ({ local: 3, project: 2, user: 1 })[install.scope] ?? 0;
+      const highest = Math.max(-1, ...applicable.map(rank));
+      for (const install of applicable.filter((item) => rank(item) === highest)) {
         if (!install.installPath) continue;
-        roots.push({
-          scope: `claude-plugin:${id.split("@")[0]}`,
-          agent: "claude",
-          path: install.installPath,
-          recursive: true,
-        });
+        if (enabled[id] === false) continue;
+        const plugin = resolve(install.installPath);
+        const manifestPath = join(plugin, ".claude-plugin", "plugin.json");
+        const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, "utf8")) : {};
+        const extra = typeof manifest.skills === "string" ? [manifest.skills] : manifest.skills ?? [];
+        if (!Array.isArray(extra) || extra.some((path) => typeof path !== "string")) throw new Error(`Invalid skills paths in ${manifestPath}`);
+        for (const path of extra.map((path) => resolve(plugin, path))) {
+          if (!containsPath(plugin, path)) throw new Error(`Plugin skill path escapes plugin root: ${path}`);
+          if (!existsSync(path)) throw new Error(`Plugin skill path not found: ${path}`);
+        }
+        const paths = [join(plugin, "skills"), ...extra.map((path) => resolve(plugin, path))];
+        if (existsSync(join(plugin, "SKILL.md")) && !existsSync(join(plugin, "skills")) && !extra.length) paths.push(plugin);
+        if (!paths.some(existsSync)) paths.push(plugin); // Retain an absent/empty install for inspection.
+        for (const path of new Set(paths.filter(existsSync))) {
+          if (!containsPath(plugin, path) || !containsPath(realpathSync(plugin), realpathSync(path))) throw new Error(`Plugin skill path escapes plugin root: ${path}`);
+          roots.push({ scope: `claude-plugin:${id.split("@")[0]}`, agent: "claude", path,
+            recursive: false, directOnly: path === plugin && !extra.some((item) => resolve(plugin, item) === plugin),
+            activation: enabled[id] === true ? "configured" : "unknown" });
+        }
       }
     }
     return roots;
   } catch (error) {
-    throw new Error(`Cannot read installed plugin registry: ${registry}`, { cause: error });
+    throw new Error(`Cannot read installed plugin registry: ${registry}: ${error.message}`, { cause: error });
   }
 }
 
@@ -81,7 +118,7 @@ function isDirectory(path) {
 }
 
 /** Find skill directories under a root. */
-export function findSkillDirs(root, { recursive = false } = {}) {
+export function findSkillDirs(root, { recursive = false, directOnly = false } = {}) {
   if (!existsSync(root)) return { dirs: [], broken: [] };
   const dirs = [];
   const broken = [];
@@ -117,7 +154,7 @@ export function findSkillDirs(root, { recursive = false } = {}) {
   };
 
   if (existsSync(join(root, "SKILL.md"))) dirs.push(root);
-  visit(root, 0);
+  if (!directOnly) visit(root, 0);
   return { dirs: [...new Set(dirs)], broken };
 }
 
@@ -140,7 +177,7 @@ export function discover(roots) {
       skipped.push(root);
       continue;
     }
-    const { dirs, broken: brokenLinks } = findSkillDirs(root.path, { recursive: root.recursive });
+    const { dirs, broken: brokenLinks } = findSkillDirs(root.path, { recursive: root.recursive, directOnly: root.directOnly });
     for (const link of brokenLinks) broken.push({ scope: root.scope, path: link });
 
     for (const dir of dirs) {
@@ -372,7 +409,7 @@ export function renderMarkdown(result, { roots, broken, skipped, generatedAt = n
   lines.push("");
   for (const root of roots) {
     const exists = existsSync(root.path);
-    lines.push(`- \`${root.scope}\` — ${toPosix(root.path)}${exists ? "" : " (absent)"}`);
+    lines.push(`- \`${root.scope}\` — ${toPosix(root.path)}${exists ? "" : " (absent)"}${root.activation === "unknown" ? " (activation unknown; included in estimate)" : ""}`);
   }
   if (skipped.length > 0) lines.push(`- skipped absent roots: ${skipped.length}`);
   if (broken.length > 0) {
@@ -383,7 +420,7 @@ export function renderMarkdown(result, { roots, broken, skipped, generatedAt = n
 
   lines.push("## Trigger budget");
   lines.push("");
-  lines.push("Descriptions are loaded on every turn. References are not included.");
+  lines.push("Estimated description surface from installed roots and applicable plugin settings. Actual loading, managed policy, CLI overrides and host truncation are not observed; references are not included.");
   lines.push("");
   lines.push("| Agent | Installed skills | Description tokens / turn |");
   lines.push("| :--- | ---: | ---: |");
@@ -497,8 +534,10 @@ export function renderMarkdown(result, { roots, broken, skipped, generatedAt = n
 export function buildLock(result, { roots, generatedAt = new Date() } = {}) {
   return {
     version: 2,
+    budgetBasis: "estimated configured description surface; actual host loading and managed/session overrides unobserved",
     generatedAt: generatedAt.toISOString(),
-    roots: roots.map((root) => ({ scope: root.scope, agent: root.agent, path: toPosix(root.path) })),
+    roots: roots.map((root) => ({ scope: root.scope, agent: root.agent, path: toPosix(root.path),
+      ...(root.activation ? { activation: root.activation } : {}) })),
     budgets: result.budgets,
     issues: result.issues,
     skills: result.skills

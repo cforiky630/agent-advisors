@@ -19,21 +19,20 @@ diffable; only then can pruning or merging be a deliberate decision.
 | `~/.claude/skills` | Claude Code (user) | yes |
 | Installed plugins from `~/.claude/plugins/installed_plugins.json` | Claude Code | yes |
 | `<cwd>/.cursor/skills` | Cursor | yes, separate budget |
+| `~/.cursor/skills` | Cursor (user) | yes, same estimated Cursor budget |
 | `~/.codex/skills` | Codex | yes, separate budget |
 | `~/.gemini/skills` | Gemini / Antigravity | yes, separate budget |
 | `~/.cc-switch/skills` | distribution store | no |
 
 Rules:
 
-- **Marketplace checkouts are not installed skills.** Only `installPath` entries
-  in `installed_plugins.json` are scanned.
+- **Marketplace checkouts are not installed skills.** Plugin registry entries are filtered by user/project/local applicability and known `enabledPlugins` overrides in user and applicable project/local settings. The default `skills/` and manifest-declared skill directories are scanned, not arbitrary examples. A higher applicable installation scope supersedes a lower one. Unknown activation is labeled and included in the estimate; installed cache paths alone do not prove loading.
 - **Symlinks and identical copies are deduplicated.** Within a runtime, symlinks
   collapse by real path. Across roots, unique skills are deduplicated by
   `(name, contentHash)` so physical copies (e.g. `cc-switch` to `claude`/`codex`)
   are counted as one logical skill with multiple installed instances, and
   cross-root content drift is flagged as a warning.
-- **Budgets are per runtime.** Claude Code, Codex, and Gemini load different
-  sets; summing them would overstate what any one agent pays.
+- **Budgets are per runtime estimates.** Managed policy, CLI/session overrides, actual skill reads and host truncation are not observed. Summing different runtimes would overstate what any one agent pays. The lockfile records the estimation basis.
 - A missing root is reported as skipped, not as an error.
 
 ## What is checked
@@ -61,7 +60,7 @@ The score uses **descriptions only**, because that is what competes at load time
 - **0.6 × Dice coefficient** over bilingual normalized positive description terms (Latin term stemming + CJK character bigrams, stopwords removed).
 - **0.4 × Jaccard coefficient** over bilingual positive domain tags, with lexical-support damping when shared terms < 2 or term Dice < 0.18 to prevent single-tag false positives.
 - **Orthogonality Discount**: When Skill A's `negativeTerms`/`negativeTags` explicitly exclude Skill B's positive trigger surface (or vice versa), the raw overlap score is discounted by up to 55% (`excludedTerms` / `excludedTags`), rewarding authors who declare clean domain boundaries.
-- **Static Trigger Corpus Checks**: `scripts/validate_skills.mjs` scores 24 activation and 24 dormancy prompts using lexical/domain heuristics. The 9 deferral scenarios are reported as requiring manual runtime evaluation, not passed automatically. Missing advisors, empty suites and unknown case kinds fail validation. This does not measure actual model skill loading or outcome quality.
+- **Static Trigger Corpus Checks**: `scripts/validate_skills.mjs` scores 32 activation and 40 dormancy prompts across all 4 skills using Level-1 description-only lexical/domain heuristics and cross-skill ranking. The 12 deferral scenarios are reported as requiring manual runtime evaluation, not passed automatically. Missing advisors, empty suites and unknown case kinds fail validation. This does not measure actual model skill loading or outcome quality.
 - Pairs with the same name are excluded (they are already reported as collisions).
 - Default threshold: 0.4; override with `--threshold`.
 - Overlap analysis defaults to Claude Code; pass `--agents all` to compare every runtime.
@@ -100,18 +99,24 @@ to `.advisor-audit/` and are gitignored.
 
 `import_repo.mjs` treats every repository as untrusted data:
 
-- Clones into an OS temp directory; deletes it unless `--keep-clone`.
+- Clones without checkout into an OS temp directory; deletes it unless `--keep-clone`. Uses Git `ls-tree` and raw `cat-file --batch` blobs, including for the local-source fallback; no checkout-index, content filters or archive transformations are used.
 - Never writes into a skill root; output lives under `.advisor-import/`.
 - Never runs repository code, hooks, or build steps.
 - Skips symlinks during discovery so a repository cannot point outside its clone.
 - Copies only markdown candidates; executable files are recorded, not copied.
+- Markdown references are attached by their owning SKILL.md directory, including `--subdir` collections and individual skills.
+- Reports `scanComplete`, `skipped` paths/reasons, and the fixed excluded-directory policy. Large executable files are cataloged without reading their content. Discovery limits: 5,000 files, depth 8, Markdown content 512 KiB per file. Snapshot materialization limits: 10,000 files, depth 32, 32 MiB per file, 128 MiB total; the Git tree listing is bounded to 8 MiB and each Git command to 60 seconds. Tree/command failures stop the import; reported materialization/discovery exclusions make the scan incomplete. Omitted snapshot data never receives a complete-tree duplicate identity.
+- Raw materialization rejects escaping, reserved and non-portable paths, never creates symlinks/submodules, and fails instead of overwriting colliding files.
 - Records provenance: URL, commit SHA, subdir, fetch time, license, content hash.
-- License gate: non-permissive or unknown licenses are marked `reference only`.
+- License gate: absent, unknown or compatibility-dependent licenses remain `reference only` even for name collisions. Name/content comparisons are separate manifest fields; a declared restrictive candidate license is not erased by a permissive repository license. This is a review aid, not license clearance.
 
 What it cannot protect against: a malicious instruction written inside a copied
 markdown file. Treat candidate text as data, review it, and only then install it.
 
 ## Known limits
+
+- Tooling requires `npm ci --ignore-scripts`. Frontmatter is parsed as YAML 1.2 using the locked `yaml` package; invalid syntax, duplicate keys, unsupported tags and non-string routing fields fail explicitly. Alias expansion is bounded. Skill distribution itself remains Markdown-only.
+- Repository validation checks links throughout bundled Markdown, including nested references/assets, using each document's directory. External URLs and fragment contents are not fetched/verified by this offline check.
 
 - Descriptions vary in quality; a poorly written description hides a skill's real
   triggers, and the score inherits that noise.

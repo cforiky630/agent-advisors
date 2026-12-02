@@ -29,12 +29,6 @@ Keep ordinary business transactions free of slow external calls; one database tr
 | Provider succeeds, final DB commit fails | Recover from provider reference and operation state; finalize once. |
 | Concurrent retries/callbacks | Unique operation identity and conditional state transitions apply the result once. |
 
-### When This Default Fails (Counter-Indications)
-- **No external side effect**: Use one local ACID transaction rather than introducing a multi-phase state machine.
-- **No safe deduplication or result lookup**: Do not automatically retry an ambiguous non-idempotent call. Preserve unknown state and use a defined reconciliation/operator path.
-- **Strong cross-system atomicity required**: A split workflow offers no global ACID guarantee. Verify a supported coordination mechanism or revisit the business contract before proceeding; do not claim a Saga is automatically equivalent.
-- **Reliable publication needed**: A same-database transactional outbox can atomically store the business update and publication intent. It obeys short-transaction guidance; its relay/consumer still needs duplicate handling and recovery. Adopt it only when that delivery requirement exists.
-
 ---
 
 ## 2. Transaction Isolation Levels & Concurrency Anomalies
@@ -78,8 +72,7 @@ Isolation names alone do not define every engine behavior. PostgreSQL maps Read 
   UPDATE accounts SET balance = balance - :amount WHERE id = :account_id;
   COMMIT;
   ```
-- **When This Default Fails (Counter-Indications)**:
-  - **OCC Retry Storms on Hot Rows**: Optimistic locking (`WHERE version = :expected`) degrades catastrophically on hot flash-sale inventory or shared tenant counters where 50 concurrent workers collide on the same row—49 transactions fail and retry in a loop, amplifying database CPU load. Switch to a single atomic `UPDATE inventory SET stock = stock - :qty WHERE id = :id AND stock >= :qty` or short pessimistic `FOR UPDATE` locks.
+- See `When This Default Fails` below for OCC retry storms on hot rows.
 
 ---
 
@@ -99,3 +92,13 @@ for (const id of sortedAccountIds) {
 }
 ```
 Consistent ordering reduces row-lock cycles; it does not eliminate deadlocks involving other tables, secondary indexes, gap locks or implicit constraint locks. Handle detected deadlocks with bounded retries of the entire transaction.
+
+---
+
+## When This Default Fails (Counter-Indications)
+
+- **No external side effect**: Use one local ACID transaction rather than introducing a multi-phase reservation state machine.
+- **No safe deduplication or result lookup**: Do not automatically retry an ambiguous non-idempotent external call; preserve unknown state and route through a defined reconciliation/operator path.
+- **Strong cross-system atomicity required**: A split workflow provides no global ACID guarantee; verify a supported coordination mechanism or adjust the business contract rather than claiming a Saga is automatically equivalent.
+- **Reliable event publication needed**: A same-database transactional outbox atomically stores state and publication intent while keeping transactions short; ensure the relay/consumer still handles duplicates and recovery.
+- **OCC retry storms on hot rows**: Replace `WHERE version = :expected` retry loops on hot inventory/counters with a single atomic conditional `UPDATE ... WHERE stock >= :qty` or short pessimistic `SELECT ... FOR UPDATE` locks.

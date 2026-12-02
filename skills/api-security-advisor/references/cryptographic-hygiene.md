@@ -97,3 +97,11 @@ This reference provides defensive, production-ready engineering standards for pa
 - **Zero Hardcoded Secrets**: Secrets and private keys must never exist in source code, commit history, or client bundles.
 - **Runtime Environment Injection**: Inject secrets via environment variables or cloud secret managers (AWS Secrets Manager, HashiCorp Vault).
 - **Log Redaction**: Ensure passwords, authorization headers, and credit card numbers are scrubbed from application logs.
+
+---
+
+## When This Default Fails (Counter-Indications)
+
+- **Compliance or interoperability mandates**: When FIPS 140-3 validated modules or external partner wire formats disallow Argon2id or ChaCha20-Poly1305, use the required vetted platform primitive (e.g., PBKDF2-HMAC-SHA256 at approved cost or AES-256-GCM) and document the constraint. Never invent custom cryptography.
+- **Public, non-secret equality checks**: Do not use `timingSafeEqual` or SHA-256 pre-hashing when comparing public identifiers such as route slugs, OAuth `client_id`, or key IDs; standard equality is simpler and sufficient.
+- **High-volume encryption under one key**: Random 96-bit AES-GCM nonces risk birthday-bound collisions at high message volume under a single key. Rotate keys well before volume limits, or use XChaCha20-Poly1305 (192-bit nonce) or AES-GCM-SIV when supported.

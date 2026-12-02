@@ -14,5 +14,8 @@
     "import": "node scripts/import_repo.mjs",
     "link": "node scripts/link_skills.mjs",
     "test": "node --test"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
   }
 }

@@ -71,3 +71,11 @@ WHERE deleted_at IS NULL;
 -- Evaluate an engine-supported generated/functional active-email key instead;
 -- preserve multiple deleted rows and test active-duplicate rejection explicitly.
 ```
+
+---
+
+## When This Default Fails (Counter-Indications)
+
+- **Bounded self-contained `JSONB` aggregates**: When a documented query workload reads/writes a bounded nested aggregate (e.g., order snapshot or form metadata) with no foreign key references or cross-row relational invariants, keep validated `JSONB` with measured GIN/expression indexes instead of exploding into junction tables.
+- **Sharded, cross-service, or high-ingest append-only tables**: Where database-enforced `FOREIGN KEY` constraints are unsupported across shards/services or cause prohibitive parent-row locking on append-only telemetry/audit logs, enforce explicit ownership boundaries and periodic reconciliation instead of forcing cross-boundary FKs.
+- **Hot tables polluted by `deleted_at` soft deletes**: When soft-deleted rows bloat hot indexes or retention/erasure compliance requires physical deletion, move deleted records to an append-only archive/event table instead of retaining `deleted_at` rows inline.

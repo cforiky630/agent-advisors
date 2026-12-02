@@ -5,7 +5,7 @@ session** with only this skill installed, then repeat with the skill removed and
 compare. A case "triggers" when the `SKILL.md` body enters context — not when the
 answer merely mentions architecture.
 
-CI checks structure and lexical/domain matching for activation/dormancy; it does not run a model. Deferral and actual skill loading require the manual fresh-session runs below. For whether the advisor
+CI checks Level-1 description lexical/domain matching and cross-skill ranking for activation/dormancy; it does not run a model. Deferral and actual skill loading require the manual fresh-session runs below. For whether the advisor
 improves the work rather than merely loading, use
 [`outcome-protocol.md`](outcome-protocol.md).
 
@@ -34,6 +34,8 @@ improves the work rather than merely loading, use
 | 6 | "Set up a GitHub Actions workflow for this repo." | Tooling setup. |
 | 7 | "Explain this Kubernetes CrashLoopBackOff." | Operational troubleshooting. |
 | 8 | "这个报错是什么意思？" (with a stack trace) | Error explanation. |
+| 9 | "Explain the difference between interface and type alias in TypeScript." | Language type semantics, not architecture. |
+| 10 | "Optimize this slow PostgreSQL query with a composite index and EXPLAIN plan." | SQL query tuning belongs to `data-storage-advisor`. |
 
 ## Should defer, not take over
 

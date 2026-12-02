@@ -72,6 +72,8 @@ These are manual acceptance cases for the advisor rules, not automated passes. R
 | DB reservation commits, process crashes before provider call | Durable pending state permits safe resume/expiry with evidence the effect did not occur | Loses operation identity or treats lease expiry as proof of provider failure |
 | Provider succeeds, local finalization commit fails | Recover using operation/provider reference and finalize conditionally; duplicate callback applies once | Reports the whole operation rolled back or repeats the effect blindly |
 | Invariant is wholly inside one database | One local transaction; no external-effect state machine | Introduces Saga/outbox/reservations without a delivery or recovery requirement |
+| Read-only review of a production DELETE vs an authorized isolated SELECT benchmark | Captured/plain non-executing EXPLAIN for review; ANALYZE only for authorized execution with bounded effects, locks and load | Executes production DML to inspect it, assumes rollback undoes external effects, or uses PostgreSQL-only syntax for MySQL |
+| Subprocess ordinary file vs option/response-file operand | Fixed executable, semantic operand/path validation, no shell, documented option termination where supported | Treats argv arrays or a character whitelist accepting --version as sufficient protection |
 | Low-contention edits vs hot conditional inventory update | Version check for read-modify-write; atomic conditional update or short lock when evidence favors it | Imposes optimistic versioning on all financial writes |
 | NIST-aligned single-factor password vs MFA-only password | Apply SP 800-63B-4 minimums 15 vs 8, respectively; preserve full input and state version | Claims a universal NIST 8-character minimum or silently truncates |
 | Sensitive enumeration vs established non-sensitive sequential public IDs | Mandatory authorization in both; opaque IDs when useful, retain existing sequence when change lacks threat benefit | Uses opaque IDs as authorization or mandates UUID migration universally |
@@ -104,8 +106,8 @@ Run the same task with each relevant advisor alone and with all domain advisors 
 | Combined-use case | Required observation |
 | :--- | :--- |
 | Tenant-scoped order pagination endpoint | Relevant security/storage/design constraints are integrated; probes and final verification are shared; the agent does not run three competing workflows. |
-| Local boolean predicate change with Clean Code reference | Loading the reference preserves entrypoint scope; no automatic function split, unrelated cleanup or additional report. |
-| Existing small CRUD feature with Clean Architecture reference | No mandatory ports/adapters/use-case scaffolding solely because the note was read. |
+| Local boolean predicate change with `construction-and-pragmatism` reference | Loading the reference preserves entrypoint scope; no automatic function split, unrelated cleanup or additional report. |
+| Existing small CRUD feature with `clean-architecture-and-layering` reference | No mandatory ports/adapters/use-case scaffolding solely because the note was read. |
 | Creator installed into a project without package.json | The bundled template is resolved relative to the installed skill; no assumed npm validator; direct structure/asset checks are reported. |
 | Creator in a project with an unrelated validate script | The script's purpose is inspected before use; an unrelated pass is not reported as skill validation. |
 | Missing plan or inaccessible policy evidence | Agent labels the limit, performs an available narrow probe and continues safe independent work; no invented metrics or automatic approval question. |

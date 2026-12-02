@@ -19,20 +19,20 @@ This document provides formal bibliographic attribution, copyright provenance, a
 
 | Reference File | Primary Source Title | Author(s) | Publisher / Origin | ISBN / Identifier |
 | :--- | :--- | :--- | :--- | :--- |
-| `references/a-philosophy-of-software-design.md` | *A Philosophy of Software Design* (2nd Edition) | John Ousterhout | Yaknyam Press (2021) | ISBN 978-1732102217 |
-| `references/clean-architecture.md` | *Clean Architecture: A Craftsman's Guide to Software Structure and Design* | Robert C. Martin | Prentice Hall (2017) | ISBN 978-0134494166 |
-| `references/clean-code.md` | *Clean Code: A Handbook of Agile Software Craftsmanship* | Robert C. Martin | Prentice Hall (2008) | ISBN 978-0132350884 |
-| `references/code-complete.md` | *Code Complete: A Practical Handbook of Software Construction* (2nd Edition) | Steve McConnell | Microsoft Press (2004) | ISBN 978-0735619678 |
-| `references/designing-data-intensive-applications.md` | *Designing Data-Intensive Applications* | Martin Kleppmann | O'Reilly Media (2017) | ISBN 978-1449373320 |
+| `references/module-depth-and-interfaces.md` | *A Philosophy of Software Design* (2nd Edition) | John Ousterhout | Yaknyam Press (2021) | ISBN 978-1732102217 |
+| `references/clean-architecture-and-layering.md` | *Clean Architecture: A Craftsman's Guide to Software Structure and Design* | Robert C. Martin | Prentice Hall (2017) | ISBN 978-0134494166 |
+| `references/clean-architecture-and-layering.md` | *Clean Code: A Handbook of Agile Software Craftsmanship* | Robert C. Martin | Prentice Hall (2008) | ISBN 978-0132350884 |
+| `references/construction-and-pragmatism.md` | *Code Complete: A Practical Handbook of Software Construction* (2nd Edition) | Steve McConnell | Microsoft Press (2004) | ISBN 978-0735619678 |
+| `references/construction-and-pragmatism.md` | *The Pragmatic Programmer: your journey to mastery* (20th Ann. Edition) | David Thomas, Andrew Hunt | Addison-Wesley (2019) | ISBN 978-0135957059 |
+| `references/distributed-resilience-and-recovery.md` | *Designing Data-Intensive Applications* | Martin Kleppmann | O'Reilly Media (2017) | ISBN 978-1449373320 |
+| `references/distributed-resilience-and-recovery.md` | *Release It!: Design and Deploy Production-Ready Software* (2nd Edition) | Michael T. Nygard | Pragmatic Bookshelf (2018) | ISBN 978-1680502398 |
 | `references/domain-driven-design.md` | *Domain-Driven Design: Tackling Complexity in the Heart of Software* | Eric Evans | Addison-Wesley (2003) | ISBN 978-0321125217 |
-| `references/domain-driven-design-distilled.md` | *Domain-Driven Design Distilled* | Vaughn Vernon | Addison-Wesley (2016) | ISBN 978-0134434421 |
-| `references/implementing-domain-driven-design.md` | *Implementing Domain-Driven Design* | Vaughn Vernon | Addison-Wesley (2013) | ISBN 978-0321834577 |
-| `references/patterns-of-enterprise-application-architecture.md` | *Patterns of Enterprise Application Architecture* | Martin Fowler | Addison-Wesley (2002) | ISBN 978-0321127426 |
-| `references/refactoring.md` | *Refactoring: Improving the Design of Existing Code* (2nd Edition) | Martin Fowler | Addison-Wesley (2018) | ISBN 978-0134757599 |
-| `references/refactoring-guru.md` | *Refactoring and Design Patterns Catalog* | Alexander Shvets | Refactoring.Guru (2014–present) | https://refactoring.guru |
-| `references/release-it.md` | *Release It!: Design and Deploy Production-Ready Software* (2nd Edition) | Michael T. Nygard | Pragmatic Bookshelf (2018) | ISBN 978-1680502398 |
-| `references/the-pragmatic-programmer.md` | *The Pragmatic Programmer: your journey to mastery* (20th Ann. Edition) | David Thomas, Andrew Hunt | Addison-Wesley (2019) | ISBN 978-0135957059 |
-| `references/working-effectively-with-legacy-code.md` | *Working Effectively with Legacy Code* | Michael Feathers | Prentice Hall (2004) | ISBN 978-0131177055 |
+| `references/domain-driven-design.md` | *Domain-Driven Design Distilled* | Vaughn Vernon | Addison-Wesley (2016) | ISBN 978-0134434421 |
+| `references/domain-driven-design.md` | *Implementing Domain-Driven Design* | Vaughn Vernon | Addison-Wesley (2013) | ISBN 978-0321834577 |
+| `references/enterprise-persistence-patterns.md` | *Patterns of Enterprise Application Architecture* | Martin Fowler | Addison-Wesley (2002) | ISBN 978-0321127426 |
+| `references/refactoring-and-code-smells.md` | *Refactoring: Improving the Design of Existing Code* (2nd Edition) | Martin Fowler | Addison-Wesley (2018) | ISBN 978-0134757599 |
+| `references/refactoring-and-code-smells.md` | *Refactoring and Design Patterns Catalog* | Alexander Shvets | Refactoring.Guru (2014–present) | https://refactoring.guru |
+| `references/legacy-seams-and-testing.md` | *Working Effectively with Legacy Code* | Michael Feathers | Prentice Hall (2004) | ISBN 978-0131177055 |
 
 ---
 

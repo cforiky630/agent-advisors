@@ -1,0 +1,12 @@
+{
+  "name": "agent-advisors",
+  "description": "Evidence-gated engineering advisor skills for AI coding agents.",
+  "owner": { "name": "cqzeng" },
+  "plugins": [
+    {
+      "name": "agent-advisors",
+      "source": "./",
+      "description": "Evidence-gated engineering advisors for design, API security, data storage, and advisor authoring."
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 Manual evaluation set for `api-security-advisor`. Run each prompt in a **fresh session** with only this skill installed, then repeat with the skill removed and compare. A case "triggers" when the `SKILL.md` body enters context — not when the answer merely mentions security.
 
-CI checks structure and lexical/domain matching for activation/dormancy; it does not run a model. Deferral and actual skill loading require the manual fresh-session runs below. For whether the advisor improves the work rather than merely loading, use [`outcome-protocol.md`](outcome-protocol.md).
+CI checks Level-1 description lexical/domain matching and cross-skill ranking for activation/dormancy; it does not run a model. Deferral and actual skill loading require the manual fresh-session runs below. For whether the advisor improves the work rather than merely loading, use [`outcome-protocol.md`](outcome-protocol.md).
 
 ---
 
@@ -33,6 +33,8 @@ CI checks structure and lexical/domain matching for activation/dormancy; it does
 | 6 | "帮我把这两个数组合并并去除重复项。" | Local data manipulation without untrusted I/O. |
 | 7 | "Configure a GitHub Actions workflow to run npm test on PR." | CI workflow tooling. |
 | 8 | "Explain how JavaScript async/await works under the hood." | Language semantics explanation. |
+| 9 | "Optimize this slow PostgreSQL JOIN query with a composite B-Tree index." | Relational query tuning belongs to `data-storage-advisor`. |
+| 10 | "Refactor this pure in-memory pricing calculator to remove duplicated switch branches." | Internal refactoring without trust boundaries belongs to `software-design-advisor`. |
 
 ---
 

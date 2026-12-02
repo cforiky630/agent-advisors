@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, readlinkSync, statSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
+import { parseDocument } from "yaml";
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 const CJK = /[㐀-鿿豈-﫿぀-ヿ가-힯]/g;
@@ -48,17 +49,18 @@ const DOMAIN_TAGS = [
   ["refactor", /(?:\b(?:refactor(?:s|ing)?|code smells?|technical debt|legacy|moderni[sz](?:e|ing|ation|es)?|seams?)\b|重构|代码异味|技术债|遗留系统|遗留代码|接缝)/i],
   ["testing", /(?:\b(?:test(?:s|ing|ed)?|tdd|coverage|fixtures?|assert(?:s|ing|ion|ions)?|regression(?:s)?)\b|测试|单测|回归测试|断言|覆盖率)/i],
   ["debugging", /(?:\b(?:debug(?:s|ging)?|diagnos(?:e|es|ing|is|tic)?|bugs?|flaky|stack traces?)\b|调试|诊断|排查|故障|堆栈)/i],
-  ["architecture", /(?:\b(?:architect(?:s|ure|ural)?|modules?|interfaces?|abstractions?|layerings?|dependenc(?:y|ies)|deep modules?|anemic|timeouts?|retries|circuit breakers?|failure modes?)\b|架构|模块|接口|抽象|分层|解耦|深模块|超时|重试)/i],
-  ["domain-modeling", /(?:\b(?:domains?|ddd|aggregates?|entit(?:y|ies)|value objects?|bounded contexts?|invariants?)\b|领域驱动|领域建模|聚合根|实体|值对象|限界上下文)/i],
+  ["architecture", /(?:\b(?:architect(?:s|ure|ural)?|modules?|interfaces?|abstractions?|layerings?|dependenc(?:y|ies)|deep modules?|anemic|timeouts?|retries|circuit breakers?|failure modes?|idempotency|poeaa)\b|架构|模块|接口|抽象|分层|解耦|深模块|超时|重试|幂等)/i],
+  ["domain-modeling", /(?:\b(?:domain[- ]?(?:model(?:s|ing)?|driven|entit(?:y|ies)|events?|invariants?|services?|logic|rules?)|ddd|aggregates?|entit(?:y|ies)|value objects?|bounded contexts?|invariants?)\b|领域驱动|领域建模|聚合根|实体|值对象|限界上下文)/i],
   ["frontend", /(?:\b(?:frontend|ui|ux|react|css|html|components?|design systems?)\b|前端|界面|组件|样式|设计系统|无障碍)/i],
   ["docs", /(?:\b(?:document(?:s|ing|ation)?|docs?|readmes?|specs?|writing|proposals?|memos?|openapi)\b|文档|接口文档|规范|说明|提案|备忘录)/i],
   ["deliverables", /(?:\b(?:slides?|decks?|presentations?|pptx|docx|xlsx|pdfs?|spreadsheets?)\b|幻灯片|演示文稿|电子表格|表格)/i],
   ["visual-art", /(?:\b(?:posters?|canvas|generative art|algorithmic art|p5\.js|illustrations?)\b|海报|画布|生成艺术|算法艺术|插画)/i],
-  ["security", /(?:\b(?:secur(?:e|ity)|vulnerab(?:le|ility|ilities)?|threat models?|owasp|authenticat(?:e|ion)|authoriz(?:e|ation)|cves?|bola|bopla|bfla|idor|ssrf|jwt|oauth2?|passwords?|hmac|webhooks?|cryptograph(?:y|ic)|signatures?|traversal)\b|安全|漏洞|威胁建模|鉴权|认证|授权|注入|加密|越权|上传文件|密码|签名|令牌)/i],
-  ["data", /(?:\b(?:sql|databases?|schemas?|etl|analytics|pipelines?|storages?|indexes|indexing|mvcc|transactions?|pagination|offset|keyset|deadlocks?|concurrency|orms?|columns?|tables?|foreign keys?|unique constraints?|comma-separated|jaywalking)\b|数据库|索引|查询|事务|存储|表结构|死锁|分页|并发|软删除|字段)/i],
-  ["ops", /(?:\b(?:deploy(?:s|ment|ing)?|ci|cd|kubernetes|docker|incidents?|sre|monitors?|monitoring|release\s+pipelines?)\b|部署|运维|监控|容器|发布|告警)/i],
+  ["security", /(?:\b(?:secur(?:e|ity)|vulnerab(?:le|ility|ilities)?|threat models?|owasp|authenticat(?:e|ion)|authoriz(?:e|ation)|access control|cves?|bola|bopla|bfla|idor|ssrf|sqli|jwt|oauth2?|sessions?|cookies?|csrf|xss|passwords?|login|hmac|webhooks?|cryptograph(?:y|ic)|kdfs?|aead|signatures?|file uploads?|path traversal|traversal|secrets?|injection|mass assignment)\b|安全|漏洞|威胁建模|鉴权|认证|授权|注入|加密|越权|上传文件|路径穿越|密码|签名|令牌)/i],
+  ["data", /(?:\b(?:sql|databases?|postgres(?:ql)?|mysql|schemas?|etl|analytics|pipelines?|storages?|index(?:es)?|indexing|b-tree|explain|mvcc|transactions?|pagination|offset|keyset|deadlocks?|concurrency|locking|orms?|n\+1|columns?|(?<!markdown\s+|html\s+|pivot\s+|truth\s+)tables?|foreign keys?|unique constraints?|soft[- ]?deletes?|comma-separated|jaywalking|replica(?:tion)?|pooling)\b|数据库|索引|查询|事务|存储|表结构|死锁|分页|并发|软删除|字段|连接池|主从)/i],
+  ["ops", /(?:\b(?:deploy(?:s|ment|ing)?|ci|cd|kubernetes|k8s|docker|terraform|incidents?|sre|monitors?|monitoring|release\s+pipelines?)\b|部署|运维|监控|容器|发布|告警)/i],
   ["research", /(?:\b(?:research(?:es|ing)?|investigat(?:e|es|ing|ion)?|sources?|evidences?|citations?)\b|调研|检索|研究|文献|引用)/i],
-  ["planning", /(?:\b(?:plans?|planning|tickets?|backlogs?|roadmaps?|estimates?|estimating|estimation|breakdowns?)\b|规划|计划|排期|拆解|路线图|估算)/i],
+  ["planning", /(?:\b(?:project\s+plans?|planning|tickets?|backlogs?|roadmaps?|estimates?|estimating|estimation|breakdowns?|sprints?)\b|规划|计划|排期|拆解|路线图|估算)/i],
+  ["skill-authoring", /(?:\b(?:meta-skill|skill authoring|skill\.md|frontmatter|adrs?|claude\.md|agents\.md|\.cursor\/rules|anti-triggers?|advisor-import|contradictory rules?|rule files?|(?:new|domain|author(?:ing)?|compil(?:e|ing)|updat(?:e|ing))\s+(?:an?\s+)?(?:\*-)?advisors?)\b|元技能|顾问模板|规则文件|冲突仲裁|触发边界|编译.*顾问|创建.*顾问)/i],
 ];
 
 const SCRIPT_EXTENSIONS = new Set([
@@ -91,78 +93,25 @@ export const OVERBROAD_PATTERNS = [
   [/\banything\b/i, "anything"],
 ];
 
-/** Parse leading YAML-ish frontmatter without a YAML dependency. */
+/** Parse YAML 1.2 data only; reject malformed/ambiguous routing metadata. */
 export function parseFrontmatter(text) {
   const source = String(text ?? "").replace(/^\uFEFF/, "");
   const match = source.match(FRONTMATTER);
   if (!match) return { found: false, meta: {}, body: source };
-  const meta = {};
-  const lines = match[1].split(/\r?\n/);
-  for (let i = 0; i < lines.length; i += 1) {
-    const raw = lines[i];
-    if (!raw.trim() || raw.trimStart().startsWith("#") || /^[ \t]/.test(raw)) continue;
-    const colon = raw.indexOf(":");
-    if (colon <= 0) continue;
-    const key = raw.slice(0, colon).trim();
-    let value = raw.slice(colon + 1).trim();
-    const isQuoted =
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"));
-    if (isQuoted) {
-      value = value.slice(1, -1);
-    } else {
-      value = value.replace(/\s+#.*$/, "").trim();
-    }
-
-    const isBlockScalar = !isQuoted && /^[|>][-+]?$/.test(value);
-    const hasIndentedContinuation =
-      !isQuoted &&
-      i + 1 < lines.length &&
-      /^[ \t]+\S/.test(lines[i + 1]) &&
-      !lines[i + 1].trimStart().startsWith("#");
-
-    if (isBlockScalar || (!isQuoted && value === "") || hasIndentedContinuation) {
-      const indicator = isBlockScalar ? value[0] : "";
-      const blockLines = [];
-      while (i + 1 < lines.length) {
-        const next = lines[i + 1];
-        if (/^[ \t]+\S/.test(next)) {
-          blockLines.push(next);
-          i += 1;
-          continue;
-        }
-        if (!next.trim()) {
-          let lookahead = i + 2;
-          while (lookahead < lines.length && !lines[lookahead].trim()) lookahead += 1;
-          if (lookahead < lines.length && /^[ \t]+\S/.test(lines[lookahead])) {
-            blockLines.push("");
-            i += 1;
-            continue;
-          }
-        }
-        break;
-      }
-      if (indicator === "|") {
-        const indents = blockLines
-          .filter((line) => line.trim().length > 0)
-          .map((line) => line.match(/^[ \t]*/)[0].length);
-        const minIndent = indents.length > 0 ? Math.min(...indents) : 0;
-        value = blockLines.map((line) => (line ? line.slice(minIndent) : "")).join("\n").trim();
-      } else if (indicator === ">") {
-        value = blockLines
-          .map((line) => line.trim())
-          .filter(Boolean)
-          .join(" ");
-      } else if (blockLines.length > 0) {
-        const continued = blockLines
-          .map((line) => line.replace(/\s+#.*$/, "").trim())
-          .filter((line) => line && !line.startsWith("#"))
-          .join(" ");
-        value = value ? `${value} ${continued}` : continued;
-      }
-    }
-    meta[key] = value;
+  if (Buffer.byteLength(match[1], "utf8") > 64 * 1024) throw new Error("Invalid YAML frontmatter: byte budget exceeded");
+  const doc = parseDocument(match[1], { version: "1.2", uniqueKeys: true, strict: true, stringKeys: true, prettyErrors: false });
+  if (doc.errors.length || doc.warnings.length) {
+    throw new Error(`Invalid YAML frontmatter: ${(doc.errors[0] ?? doc.warnings[0]).message}`);
   }
+  let meta;
+  try { meta = doc.toJS({ maxAliasCount: 50 }); }
+  catch (error) { throw new Error(`Invalid YAML frontmatter: ${error.message}`); }
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) throw new Error("Invalid YAML frontmatter: expected a mapping");
+  for (const key of ["name", "description", "license"]) {
+    if (Object.hasOwn(meta, key) && typeof meta[key] !== "string") throw new Error(`Invalid YAML frontmatter: '${key}' must be a string`);
+  }
+  // Preserve the toolchain's normalized routing-string API, not YAML newline chomp details.
+  for (const key of ["name", "description", "license"]) if (typeof meta[key] === "string") meta[key] = meta[key].trim();
   return { found: true, meta, body: source.slice(match[0].length) };
 }
 
@@ -278,6 +227,12 @@ function stemTerm(word) {
   }
   if (NON_PLURAL_ENDINGS.test(word)) {
     return word;
+  }
+  if (word.length > 4 && /[^aeiou]ies$/.test(word)) {
+    return word.slice(0, -3) + "y";
+  }
+  if (word.length > 4 && /(?:ch|sh|x|z)es$/.test(word)) {
+    return word.slice(0, -2);
   }
   if (word.length > 4) {
     return word.slice(0, -1);
@@ -526,10 +481,11 @@ export function parseTriggerCases(markdown, fallbackSkill = null) {
 
 /**
  * Score how strongly a user prompt activates a skill record.
- * Combines Level-1 positive description terms/tags with Level-2 body scenario terms,
- * while penalizing matches against explicit negative anti-trigger surfaces.
+ * Defaults to Level-1 positive/negative description surface only so static
+ * validation matches runtime routing visibility; pass `includeBody: true`
+ * to include Level-2 body scenario terms explicitly.
  */
-export function promptMatchScore(skill, prompt) {
+export function promptMatchScore(skill, prompt, { includeBody = false } = {}) {
   const pTerms = extractRawTerms(prompt);
   const pTags = extractRawTags(prompt);
   if (pTerms.size === 0 && pTags.size === 0) {
@@ -537,13 +493,15 @@ export function promptMatchScore(skill, prompt) {
   }
 
   const sTerms = skill.terms ?? new Set();
-  const sBodyTerms = skill.bodyTerms ?? new Set();
+  const sBodyTerms = includeBody ? (skill.bodyTerms ?? new Set()) : new Set();
   const sTags = skill.tags ?? new Set();
   const sNegTerms = skill.negativeTerms ?? new Set();
   const sNegTags = skill.negativeTags ?? new Set();
 
   const matchedDescTerms = [...pTerms].filter((term) => sTerms.has(term));
-  const matchedBodyTerms = [...pTerms].filter((term) => !sTerms.has(term) && sBodyTerms.has(term));
+  const matchedBodyTerms = includeBody
+    ? [...pTerms].filter((term) => !sTerms.has(term) && sBodyTerms.has(term))
+    : [];
   const matchedTags = [...pTags].filter((tag) => sTags.has(tag));
 
   const negTermHits = [...pTerms].filter((term) => sNegTerms.has(term));
@@ -586,7 +544,7 @@ export function promptMatchScore(skill, prompt) {
 export function evaluateTriggerCorpus(
   skills,
   suites,
-  { activateFloor = 0.2, dormantCeiling = 0.25 } = {},
+  { activateFloor = 0.2, dormantCeiling = 0.25, checkCrossSkill = true } = {},
 ) {
   const byName = new Map(skills.map((skill) => [skill.name, skill]));
   const failures = [];
@@ -617,15 +575,34 @@ export function evaluateTriggerCorpus(
       checkedCases += 1;
       const ownerResult = promptMatchScore(owner, testCase.prompt);
 
-      if (testCase.kind === "activate" && ownerResult.score < activateFloor) {
-        failures.push({
-          skill: suite.skill,
-          caseId: testCase.id,
-          kind: "under-trigger",
-          prompt: testCase.prompt,
-          score: ownerResult.score,
-          message: `activate #${testCase.id} scored ${ownerResult.score} (< ${activateFloor}) on ${suite.skill}`,
-        });
+      if (testCase.kind === "activate") {
+        if (ownerResult.score < activateFloor) {
+          failures.push({
+            skill: suite.skill,
+            caseId: testCase.id,
+            kind: "under-trigger",
+            prompt: testCase.prompt,
+            score: ownerResult.score,
+            message: `activate #${testCase.id} scored ${ownerResult.score} (< ${activateFloor}) on ${suite.skill}`,
+          });
+        } else if (checkCrossSkill && skills.length > 1) {
+          for (const other of skills) {
+            if (other.name === owner.name) continue;
+            const otherResult = promptMatchScore(other, testCase.prompt);
+            if (otherResult.score > ownerResult.score) {
+              failures.push({
+                skill: suite.skill,
+                caseId: testCase.id,
+                kind: "cross-skill-hijack",
+                otherSkill: other.name,
+                prompt: testCase.prompt,
+                score: ownerResult.score,
+                otherScore: otherResult.score,
+                message: `activate #${testCase.id} on ${suite.skill} (${ownerResult.score}) was outscored by ${other.name} (${otherResult.score})`,
+              });
+            }
+          }
+        }
       } else if (testCase.kind === "dormant" && ownerResult.score >= dormantCeiling) {
         failures.push({
           skill: suite.skill,

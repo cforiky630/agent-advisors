@@ -76,10 +76,11 @@ Every `SKILL.md` must follow this standard format:
    - It reads `references/` only when deep pattern implementations are needed.
 6. **Run the structural validator and tests**:
    ```bash
+   npm ci --ignore-scripts
    node scripts/validate_skills.mjs
    node --test
    ```
-   The validator checks frontmatter, the 150-line limit, required sections, unresolved reference links, prohibited patterns, and 48 static lexical/domain trigger cases. The 9 deferral cases and actual model loading/outcome quality require manual runtime evaluation; do not report them as automated passes. CI runs both commands on every push and pull request.
+   The validator checks frontmatter, the 150-line limit, the 140-token description budget, required sections, counter-indications in advisor references, unresolved reference links, prohibited patterns, and 72 static Level-1 lexical/domain trigger cases (with cross-skill ranking across all 4 skills). The 12 deferral cases and actual model loading/outcome quality require manual runtime evaluation; do not report them as automated passes. CI runs both commands on every push and pull request.
 7. **Commit with conventional commits**:
    ```bash
    git commit -m "feat(skills): add frontend-craft-advisor with state machine and token matrix"

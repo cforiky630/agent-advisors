@@ -50,10 +50,9 @@ This reference provides actionable, production-grade engineering heuristics base
 ### Production Directives
 - **Enforce Hard Pagination Limits**: Set maximum limits on paginated queries (e.g., `limit` capped at 100, default 20). Reject negative or exorbitant limits.
 - **Payload & Body Size Limits**: Enforce request body size caps at the gateway/framework layer *before* buffer allocation (e.g., JSON capped at 1MB; file uploads with explicit content-length ceilings).
-- **Distributed Rate Limiting (Multi-Pod Safe)**:
-  - In-memory rate limiters (`Map` or local cache) fail across multi-replica or auto-scaling environments.
-  - Production APIs must use a distributed store (e.g., Redis-backed sliding window or generic cell rate algorithm via atomic Lua scripts).
-  - High sensitivity routes (auth, password reset, checkout): tight limits (e.g., 5 requests / min). Include standard `Retry-After` headers.
+- **Proportional Rate Limiting**:
+  - Reuse existing API gateway, WAF, or platform rate limits before introducing custom limiter infrastructure.
+  - Add shared distributed state (e.g., Redis-backed sliding window or GCRA via atomic Lua scripts) only when multi-replica or auto-scaling deployments require an aggregate quota (e.g., auth, password reset, checkout) that per-instance limits cannot enforce. Include standard `Retry-After` headers on tight limits.
 
 ---
 
@@ -82,3 +81,12 @@ This reference provides actionable, production-grade engineering heuristics base
   - `0.0.0.0/8`, `10.0.0.0/8`, `127.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.169.254` (cloud metadata), and IPv6 equivalents (`::1`, `fc00::/7`, `fe80::/10`).
 - **Enforce Protocol & Scheme Allowlists**: Only permit `https:` (or `http:` where required). Strictly reject `file:`, `gopher:`, `ftp:`, `dict:`.
 - **Disable Automatic Redirection Following**: Disallow HTTP redirect following or re-verify destination IPs on each redirect hop.
+
+---
+
+## When This Default Fails (Counter-Indications)
+
+- **Public content catalogs**: Intentionally public, unauthenticated routes (e.g., documentation slugs, public product pages) do not require tenant or caller binding on `SELECT`, though write and admin routes still enforce authorization.
+- **Gateway-enforced rate limits**: When an upstream API gateway or edge WAF already enforces per-route and aggregate quotas reliably, adding a second application-level Redis rate limiter duplicates latency and failure points.
+- **Intentional pass-through webhook/proxy payloads**: Where an API must forward arbitrary third-party event attributes, isolate the raw blob into a dedicated `payload` field with explicit byte-size and schema-depth limits rather than attempting dynamic model binding.
+- **Pinned internal service meshes**: Outbound calls targeting statically configured internal service hostnames (not user-supplied URLs) should use mTLS/service discovery rather than user-URL SSRF dialer filtering.

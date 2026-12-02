@@ -11,7 +11,12 @@ This reference provides production-tested engineering heuristics for relational 
 
 ## 1. Execution Plan (EXPLAIN) Interpretation
 
-**Directives**: Never optimize queries on intuition. Always inspect the database query planner output (`EXPLAIN` or `EXPLAIN (ANALYZE, BUFFERS)`).
+**Directives**: Inspect an existing plan or an engine-specific, non-executing `EXPLAIN` before choosing an optimization. Missing production execution permission is a reason to use an available plan or state the measurement limit, not to run the workload anyway.
+
+### Execution Safety
+- `EXPLAIN ANALYZE` executes the underlying statement, including writes, functions and triggers. Use it only when that execution is authorized and its data effects, locks, resource use and time budget are understood. Prefer an isolated representative environment for experiments.
+- For PostgreSQL transactional DML, an authorized `BEGIN; EXPLAIN (ANALYZE, BUFFERS) ...; ROLLBACK;` can avoid committing ordinary row changes. It can still lock rows, consume resources, advance sequences or invoke non-transactional/external effects; rollback is not a universal safety guarantee.
+- A read-only production DELETE review uses a captured plan or plain `EXPLAIN`, not ANALYZE. An authorized bounded SELECT benchmark in an isolated environment may use ANALYZE with the appropriate statement timeout and engine syntax. MySQL and PostgreSQL do not accept identical EXPLAIN options.
 
 ### Access Types Hierarchy (Fastest to Slowest)
 1. `const` / `system`: Single row lookup via primary key or unique index.
@@ -84,6 +89,6 @@ LIMIT 20;
 ```
 Use a supporting composite index such as `(created_at DESC, id DESC)`. A B-Tree seek plus a page fetch is roughly O(log N + page_size) under favorable plans, not guaranteed O(1). Filters, visibility checks and storage I/O can add work.
 
-### When This Default Fails (Counter-Indications)
+## When This Default Fails (Counter-Indications)
 - **Bounded Workloads Meeting the Latency Budget or Mandatory Random Page Jumps**: Back-office admin tables that require jumping directly to "Page 42" cannot use pure keyset cursors alone. For those cases, cap maximum offset depth (e.g., `OFFSET <= 5000`) and use a **Deferred Join** (`SELECT a.* FROM articles a JOIN (SELECT id FROM articles ORDER BY created_at DESC LIMIT 20 OFFSET 1000) idx USING (id)`) so the offset scan touches only the narrow covering index.
 - **Random `UUIDv4` Clustered Keys**: In InnoDB or clustered B-Tree tables, using random `UUIDv4` as the tie-breaker primary key causes random page splits on `INSERT`; prefer time-ordered `UUIDv7` / `KSUID` or `BIGINT` identity keys.

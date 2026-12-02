@@ -18,6 +18,7 @@ import {
   overlapScore,
   parseFrontmatter,
   parseTriggerCases,
+  promptMatchScore,
   readSkill,
   slugify,
   splitTriggerSurface,
@@ -37,6 +38,22 @@ test("reports missing frontmatter instead of guessing", () => {
   const { found, meta } = parseFrontmatter("# Just a document\n");
   assert.equal(found, false);
   assert.deepEqual(meta, {});
+});
+
+test("YAML parser rejects invalid routing metadata and preserves supported YAML", () => {
+  for (const content of [
+    "name: demo\ndescription: Review modules: keep boundaries",
+    "name: demo\nname: duplicate\ndescription: text",
+    "name: demo\ndescription: [not, a, string]",
+    "name: false\ndescription: text",
+    "name: demo\ndescription: \"unterminated",
+    "name: demo\ndescription: !custom text",
+  ]) assert.throws(() => parseFrontmatter(`---\n${content}\n---\n`), /Invalid YAML frontmatter/);
+  const quoted = JSON.stringify('Quoted: value "inside"');
+  const { meta } = parseFrontmatter(`---\nname: demo\ndescription: ${quoted}\nmetadata:\n  tags: [one, two]\n---\n`);
+  assert.equal(meta.description, 'Quoted: value "inside"');
+  assert.deepEqual(meta.metadata.tags, ["one", "two"]);
+  assert.equal(parseFrontmatter("---\nname: demo\ndescription: 'It''s a skill'\n---\n").meta.description, "It's a skill");
 });
 
 test("counts lines without a trailing newline bonus", () => {
@@ -103,8 +120,8 @@ test("parses multiline YAML block scalars and strips inline comments", () => {
   assert.equal(parsedLiteral.meta.description, "Line one\nLine two");
 });
 
-test("stems 4-letter plurals without mangling ss/us/is/os or tech names", () => {
-  const terms = descriptionTerms("Relentless postgres and redis bugs in apis and serverless status");
+test("stems 4-letter plurals and ies/es plurals without mangling ss/us/is/os or tech names", () => {
+  const terms = descriptionTerms("Relentless postgres and redis bugs in apis and serverless status queries retries entities indexes fixes");
   assert.ok(terms.has("relentless"));
   assert.equal(terms.has("relentles"), false);
   assert.ok(terms.has("postgres"));
@@ -113,6 +130,11 @@ test("stems 4-letter plurals without mangling ss/us/is/os or tech names", () => 
   assert.ok(terms.has("status"));
   assert.ok(terms.has("bug"));
   assert.ok(terms.has("api"));
+  assert.ok(terms.has("query"));
+  assert.ok(terms.has("retry"));
+  assert.ok(terms.has("entity"));
+  assert.ok(terms.has("index"));
+  assert.ok(terms.has("fix"));
 });
 
 test("requires full references/<file> path when checking unlinkedReferences and scans references for scripts", () => {
@@ -270,25 +292,83 @@ test("applies orthogonality discount when skills explicitly exclude each other v
   assert.ok(discountedResult.excludedTerms.includes("database"));
 });
 
-test("evaluates all 57 trigger benchmark cases in evals/ with zero activation or dormancy failures", () => {
+test("domainTags avoids false-positive domain-modeling, planning, and data matches", () => {
+  assert.equal(domainTags("Hardening boundaries across 4 defense domains").has("domain-modeling"), false);
+  assert.ok(domainTags("Modeling domain aggregates and bounded contexts").has("domain-modeling"));
+  assert.equal(domainTags("Inspect EXPLAIN execution plans for slow SQL").has("planning"), false);
+  assert.equal(domainTags("Format this markdown table into CSV").has("data"), false);
+  const creator = readSkill(join(dirname(fileURLToPath(import.meta.url)), "..", "skills", "advisor-creator"));
+  assert.ok(creator.tags.has("skill-authoring"));
+  assert.equal(creator.tags.has("frontend"), false);
+});
+
+test("evaluates all 84 trigger benchmark cases in evals/ with zero activation, cross-skill, or dormancy failures", () => {
   const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
   const skills = [
     readSkill(join(repoRoot, "skills", "software-design-advisor")),
     readSkill(join(repoRoot, "skills", "api-security-advisor")),
     readSkill(join(repoRoot, "skills", "data-storage-advisor")),
+    readSkill(join(repoRoot, "skills", "advisor-creator")),
   ];
   const suites = [
     parseTriggerCases(readFileSync(join(repoRoot, "evals", "trigger-cases.md"), "utf8"), "software-design-advisor"),
     parseTriggerCases(readFileSync(join(repoRoot, "evals", "api-security-trigger-cases.md"), "utf8"), "api-security-advisor"),
     parseTriggerCases(readFileSync(join(repoRoot, "evals", "data-storage-trigger-cases.md"), "utf8"), "data-storage-advisor"),
+    parseTriggerCases(readFileSync(join(repoRoot, "evals", "advisor-creator-trigger-cases.md"), "utf8"), "advisor-creator"),
   ];
 
   const { totalCases, checkedCases, manualCases, failures } = evaluateTriggerCorpus(skills, suites);
-  assert.equal(totalCases, 57);
-  assert.equal(checkedCases, 48);
-  assert.equal(manualCases.length, 9);
+  assert.equal(totalCases, 84);
+  assert.equal(checkedCases, 72);
+  assert.equal(manualCases.length, 12);
   assert.ok(manualCases.every((item) => item.kind === "defer"));
   assert.deepEqual(failures, []);
+});
+
+test("trigger evaluation enforces Level-1 description-only matching and detects cross-skill hijacks", () => {
+  const bodyOnlySkill = {
+    name: "body-only",
+    description: "UI layout guidance.",
+    terms: descriptionTerms("UI layout guidance."),
+    negativeTerms: new Set(),
+    bodyTerms: new Set(["webhook", "ssrf", "signature", "hmac"]),
+    tags: domainTags("UI layout guidance."),
+    negativeTags: new Set(),
+  };
+  assert.equal(promptMatchScore(bodyOnlySkill, "Verify webhook HMAC signature against SSRF").score, 0);
+  assert.ok(promptMatchScore(bodyOnlySkill, "Verify webhook HMAC signature against SSRF", { includeBody: true }).score > 0);
+  const bodyOnlyEval = evaluateTriggerCorpus(
+    [bodyOnlySkill],
+    [{ skill: "body-only", cases: [{ id: 1, kind: "activate", prompt: "Verify webhook HMAC signature against SSRF" }] }],
+  );
+  assert.equal(bodyOnlyEval.failures[0].kind, "under-trigger");
+
+  const owner = {
+    name: "owner-advisor",
+    description: "SQL schema advisor.",
+    terms: descriptionTerms("SQL schema advisor."),
+    negativeTerms: new Set(),
+    bodyTerms: new Set(),
+    tags: domainTags("SQL schema advisor."),
+    negativeTags: new Set(),
+  };
+  const hijacker = {
+    name: "hijacker-advisor",
+    description: "PostgreSQL composite B-Tree index and EXPLAIN query tuning advisor.",
+    terms: descriptionTerms("PostgreSQL composite B-Tree index and EXPLAIN query tuning advisor."),
+    negativeTerms: new Set(),
+    bodyTerms: new Set(),
+    tags: domainTags("PostgreSQL composite B-Tree index and EXPLAIN query tuning advisor."),
+    negativeTags: new Set(),
+  };
+  const hijackResult = evaluateTriggerCorpus(
+    [owner, hijacker],
+    [{ skill: "owner-advisor", cases: [{ id: 1, kind: "activate", prompt: "Tune this slow PostgreSQL composite B-Tree index with EXPLAIN" }] }],
+    { activateFloor: 0.1 },
+  );
+  assert.equal(hijackResult.failures.length, 1);
+  assert.equal(hijackResult.failures[0].kind, "cross-skill-hijack");
+  assert.equal(hijackResult.failures[0].otherSkill, "hijacker-advisor");
 });
 
 test("trigger evaluation fails missing skills, empty suites and unknown kinds; deferral stays manual", () => {

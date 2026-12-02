@@ -13,6 +13,36 @@ import {
   renderMarkdown,
   parseArgs,
 } from "../scripts/audit_skills.mjs";
+import { defaultSkillRoots } from "../scripts/lib/runtime-roots.mjs";
+
+test("plugin estimates respect project scope, disable overrides and manifest skill directories", () => {
+  const home = tempRoot("aa-plugin-context-");
+  const cwd = join(home, "current");
+  const plugin = join(home, "plugin");
+  try {
+    mkdirSync(join(home, ".claude/plugins"), { recursive: true });
+    mkdirSync(join(plugin, ".claude-plugin"), { recursive: true });
+    makeSkill(join(plugin, "skills"), "active", { description: "Active skill" });
+    makeSkill(join(plugin, "extra"), "extra", { description: "Extra skill" });
+    makeSkill(join(plugin, "examples"), "example", { description: "Example is not loaded" });
+    writeFileSync(join(plugin, ".claude-plugin/plugin.json"), JSON.stringify({ skills: ["./extra"] }));
+    const registry = join(home, ".claude/plugins/installed_plugins.json");
+    const set = (installs) => writeFileSync(registry, JSON.stringify({ plugins: { "demo@market": installs } }));
+    set([{ scope: "project", projectPath: join(home, "other"), installPath: plugin }]);
+    assert.deepEqual(installedPluginRoots(home, { cwd }), []);
+    set([{ scope: "user", installPath: plugin }, { scope: "project", projectPath: cwd, installPath: plugin }]);
+    const roots = installedPluginRoots(home, { cwd });
+    const names = discover(roots).records.map((record) => record.name).sort();
+    assert.deepEqual(names, ["active", "extra"]);
+    assert.ok(roots.every((root) => root.activation === "unknown"));
+    writeFileSync(join(home, ".claude/settings.json"), JSON.stringify({ enabledPlugins: { "demo@market": true } }));
+    assert.ok(installedPluginRoots(home, { cwd }).every((root) => root.activation === "configured"));
+    mkdirSync(join(cwd, ".claude"), { recursive: true });
+    writeFileSync(join(cwd, ".claude/settings.local.json"), JSON.stringify({ enabledPlugins: { "demo@market": false } }));
+    assert.deepEqual(installedPluginRoots(home, { cwd }), []);
+    assert.ok(defaultSkillRoots({ home, cwd }).some((root) => root.scope === "cursor-user"));
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
 
 test("plugin names do not downgrade an actual project/user collision, including CLI exit status", () => {
   const root = tempRoot();

@@ -30,6 +30,31 @@ import {
   unlinkSkills,
 } from "../scripts/link_skills.mjs";
 import { readSkill } from "../scripts/lib/skill.mjs";
+import { defaultSkillRoots } from "../scripts/lib/runtime-roots.mjs";
+
+test("default status includes user Cursor installs and forced dry runs preserve existing links", () => {
+  const home = tempDir();
+  try {
+    mkdirSync(join(home, ".cursor"));
+    const cwd = join(home, "project");
+    const targets = resolveTargetRoots({ home, cwd, mode: "status" });
+    assert.ok(targets.some((root) => root.scope === "cursor-user"));
+    assert.deepEqual(targets.map((root) => root.path).sort(), defaultSkillRoots({ home, cwd }).map((root) => root.path).sort());
+    const source = join(home, "foreign");
+    mkdirSync(source);
+    const targetRoot = join(home, ".cursor/skills");
+    mkdirSync(targetRoot);
+    const link = join(targetRoot, "software-design-advisor");
+    symlinkSync(source, link, process.platform === "win32" ? "junction" : "dir");
+    const result = linkSkills({ targets: [targetRoot], only: ["software-design-advisor"], force: true, dryRun: true });
+    assert.equal(result.results[0].status, "would-replace");
+    assert.equal(realpathSync(link), realpathSync(source));
+    const copy = linkSkills({ targets: [targetRoot], only: ["api-security-advisor"], copy: true });
+    assert.equal(copy.results[0].status, "copied");
+    assert.equal(statusSkills({ targets: [targetRoot], only: ["api-security-advisor"] }).results[0].status, "copied");
+    assert.equal(unlinkSkills({ targets: [targetRoot], only: ["api-security-advisor"] }).results[0].status, "skipped");
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
 
 function tempDir(prefix = "aa-link-") {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -309,7 +334,7 @@ test("resolveTargetRoots maps agent aliases and listRepoSkills rejects unknown s
   assert.ok(defaultLink[0].path.endsWith(join(".claude", "skills")));
 
   const defaultStatus = resolveTargetRoots({ home, cwd, mode: "status" });
-  assert.equal(defaultStatus.length, 6);
+  assert.equal(defaultStatus.length, 7);
 
   const explicit = resolveTargetRoots({
     agents: ["claude-project", "cursor", "codex", "antigravity", "cc-switch"],

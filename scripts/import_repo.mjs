@@ -12,7 +12,6 @@
  *                                [--allow-local] [--keep-clone] [--json]
  */
 
-import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -43,6 +42,7 @@ import {
   skillContentHash,
   slugify,
 } from "./lib/skill.mjs";
+import { materializeSnapshot, runGit } from "./lib/git-snapshot.mjs";
 
 const CWD = process.cwd();
 const MAX_FILE_BYTES = 512 * 1024;
@@ -132,21 +132,27 @@ export function classifyFile(relPath, text) {
   return null;
 }
 
-function walkFiles(root) {
+function walkFiles(root, { maxFiles = MAX_FILES, maxDepth = 8 } = {}) {
   const files = [];
+  const skipped = [];
   const visit = (dir, depth) => {
-    if (depth > 8 || files.length >= MAX_FILES) return;
+    if (depth > maxDepth) { skipped.push({ path: toPosix(relative(root, dir)), reason: "scan depth limit" }); return; }
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
+    } catch (error) {
+      skipped.push({ path: toPosix(relative(root, dir)), reason: `unreadable directory: ${error.code}` });
       return;
     }
-    for (const entry of entries) {
+    entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    for (const [index, entry] of entries.entries()) {
       if (SKIP_DIRS.has(entry.name)) continue;
-      if (files.length >= MAX_FILES) break;
+      if (files.length >= maxFiles) {
+        skipped.push({ path: toPosix(relative(root, dir)) || ".", reason: "scan file limit", remainingEntries: entries.length - index });
+        break;
+      }
       const full = join(dir, entry.name);
-      if (entry.isSymbolicLink()) continue; // Do not follow links out of quarantine.
+      if (entry.isSymbolicLink()) { skipped.push({ path: toPosix(relative(root, full)), reason: "symlink not followed" }); continue; }
       if (entry.isDirectory()) {
         visit(full, depth + 1);
         continue;
@@ -155,22 +161,24 @@ function walkFiles(root) {
       let size = 0;
       try {
         size = statSync(full).size;
-      } catch {
+      } catch (error) {
+        skipped.push({ path: toPosix(relative(root, full)), reason: `unreadable file: ${error.code}` });
         continue;
       }
-      if (size > MAX_FILE_BYTES) continue;
       files.push({ path: full, rel: relative(root, full).split(sep).join("/"), size });
     }
   };
   visit(root, 0);
-  return files;
+  return { files, skipped };
 }
 
 /** Find skill-shaped markdown without interpreting or executing it. */
-export function discoverCandidates(root) {
+export function discoverCandidates(root, options = {}) {
   const candidates = [];
   const executable = [];
-  const files = walkFiles(root);
+  const { files, skipped } = walkFiles(root, options);
+  const skillDirs = files.filter((file) => basename(file.rel).toLowerCase() === "skill.md")
+    .map((file) => dirname(file.rel).replaceAll("\\", "/"));
 
   for (const file of files) {
     const extension = extname(file.rel).toLowerCase();
@@ -179,24 +187,45 @@ export function discoverCandidates(root) {
       continue;
     }
     if (![".md", ".mdc", ".markdown"].includes(extension)) continue;
+    if (file.size > (options.maxFileBytes ?? MAX_FILE_BYTES)) {
+      skipped.push({ path: file.rel, reason: "Markdown content byte limit" });
+      continue;
+    }
 
     let text;
     try {
       text = readFileSync(file.path, "utf8");
-    } catch {
+    } catch (error) {
+      skipped.push({ path: file.rel, reason: `unreadable content: ${error.code}` });
       continue;
     }
-    if (text.includes("\u0000")) continue;
+    if (text.includes("\u0000")) {
+      skipped.push({ path: file.rel, reason: "binary content in Markdown" });
+      continue;
+    }
 
-    const kind = classifyFile(file.rel, text);
+    const withinSkill = skillDirs.some((dir) => dir === "." || file.rel.startsWith(`${dir}/`));
+    let kind, parsed;
+    try {
+      kind = classifyFile(file.rel, text) ?? (withinSkill ? "reference" : null);
+      parsed = parseFrontmatter(text);
+    } catch (error) {
+      skipped.push({ path: file.rel, reason: error.message });
+      continue;
+    }
     if (!kind) continue;
 
-    const { found, meta } = parseFrontmatter(text);
+    const { found, meta } = parsed;
     const stem = basename(file.rel, extension);
     const parent = basename(dirname(file.rel));
     const generic = ["skill", "agents", "claude"].includes(stem.toLowerCase());
     const fallback = generic && parent !== "." ? parent : stem;
 
+    let contentHash = null;
+    if (options.identityComplete !== false) {
+      try { contentHash = kind === "skill" ? skillContentHash(dirname(file.path)) : sha256(text.replace(/\r\n/g, "\n").trim()); }
+      catch (error) { skipped.push({ path: file.rel, reason: `content identity unavailable: ${error.message}` }); }
+    }
     candidates.push({
       path: file.path,
       rel: file.rel,
@@ -209,12 +238,12 @@ export function discoverCandidates(root) {
       tokens: estimateTokens(text),
       descriptionTokens: estimateTokens(meta.description || ""),
       contentHashVersion: kind === "skill" ? 2 : 1,
-      contentHash: kind === "skill" ? skillContentHash(dirname(file.path)) : sha256(text.replace(/\r\n/g, "\n").trim()),
+      contentHash,
       flags: securityFlags(meta, text),
     });
   }
 
-  return { candidates, executable, scanned: files.length };
+  return { candidates, executable, scanned: files.length, skipped, complete: skipped.length === 0 };
 }
 
 function securityFlags(meta, text) {
@@ -252,7 +281,7 @@ export function loadInventory(path) {
 export function compareWithInventory(candidate, inventory) {
   if (!inventory) return { duplicateName: false, duplicateContent: false, closest: null };
   const duplicateName = inventory.names.has(candidate.name);
-  const duplicateContent = inventory.hashes.has(`${candidate.contentHashVersion ?? 1}:${candidate.contentHash}`);
+  const duplicateContent = Boolean(candidate.contentHash) && inventory.hashes.has(`${candidate.contentHashVersion ?? 1}:${candidate.contentHash}`);
 
   let closest = null;
   if (candidate.description) {
@@ -272,12 +301,12 @@ export function compareWithInventory(candidate, inventory) {
 
 function recommendedAction(candidate, comparison, license) {
   if (comparison.duplicateContent) return "skip — identical content already installed";
-  if (comparison.duplicateName) return "merge or replace — name already installed";
-  if (license && !MERGE_SAFE_LICENSES.has(license.id)) {
-    return license.id === "unknown"
+  if (!license || !MERGE_SAFE_LICENSES.has(license.id)) {
+    return !license || license.id === "unknown"
       ? "reference only — license unresolved"
       : `reference only — ${license.id} needs a compatibility decision`;
   }
+  if (comparison.duplicateName) return "merge or replace — name already installed";
   if (candidate.kind === "rules" || candidate.kind === "rule") {
     return "merge into an advisor via advisor-creator";
   }
@@ -285,7 +314,7 @@ function recommendedAction(candidate, comparison, license) {
   return "review for adoption";
 }
 
-function renderProposal({ source, commit, license, candidates, executable, inventory, comparison }) {
+function renderProposal({ source, commit, license, candidates, executable, inventory, comparison, skipped }) {
   const primary = candidates.filter((candidate) => candidate.kind !== "reference");
   const references = candidates.filter((candidate) => candidate.kind === "reference");
 
@@ -298,9 +327,15 @@ function renderProposal({ source, commit, license, candidates, executable, inven
   lines.push(`- Skill candidates copied as data: ${primary.length}`);
   lines.push(`- Reference files copied as data: ${references.length}`);
   lines.push(`- Executable files found (not copied, not run): ${executable.length}`);
+  lines.push(`- Scan completeness: ${skipped.length ? `incomplete (${skipped.length} exclusions/limits)` : "complete within the documented directory exclusions"}`);
   lines.push("");
   lines.push("This tool did not install anything, write into a skill root, or run repository code.");
   lines.push("");
+  if (skipped.length) {
+    lines.push("## Scan exclusions and limits", "", "Do not treat this partial inventory or unavailable content hashes as a complete adoption assessment.", "");
+    for (const item of skipped) lines.push(`- ${JSON.stringify(item.path)}: ${item.reason}`);
+    lines.push("");
+  }
   lines.push("## Skill candidates");
   lines.push("");
   lines.push("| Source | Kind | Name | Lines | Description tokens | Closest installed | Action |");
@@ -372,52 +407,30 @@ export function importRepo(options) {
 
   try {
     const isLocal = !/^(https:\/\/|ssh:\/\/|git:\/\/|git@[^:]+:)/.test(source);
-    const gitConfigArgs = [
-      "-c",
-      "core.hooksPath=/dev/null",
-      "-c",
-      "core.fsmonitor=false",
-      "-c",
-      "submodule.recurse=false",
-    ];
-    const args = [...gitConfigArgs, "clone", "--no-tags"];
+    const args = ["clone", "--no-checkout", "--no-tags", "--no-recurse-submodules"];
     if (!isLocal) args.push("--depth", "1");
     if (options.ref) args.push("--branch", options.ref);
     args.push("--", source, cloneDir);
 
     let commit;
+    let gitDir;
     try {
-      execFileSync("git", args, { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
-      commit = execFileSync("git", ["-C", cloneDir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+      runGit(args);
+      gitDir = join(cloneDir, ".git");
+      commit = runGit(["--git-dir", gitDir, "rev-parse", "--verify", "HEAD^{commit}"], { encoding: "utf8" }).trim();
     } catch (cloneError) {
       if (!isLocal) throw cloneError;
       rmSync(cloneDir, { recursive: true, force: true });
       mkdirSync(cloneDir, { recursive: true });
-      const gitDir = execFileSync("git", ["-C", source, "rev-parse", "--absolute-git-dir"], {
-        stdio: ["ignore", "pipe", "pipe"],
-        encoding: "utf8",
-      }).trim();
+      gitDir = runGit(["-C", source, "rev-parse", "--absolute-git-dir"], { encoding: "utf8" }).trim();
       const targetRef = options.ref ?? "HEAD";
-      commit = execFileSync("git", ["-C", source, "rev-parse", `${targetRef}^{commit}`], {
-        stdio: ["ignore", "pipe", "pipe"],
-        encoding: "utf8",
-      }).trim();
-      const env = { ...process.env, GIT_INDEX_FILE: join(quarantine, "index") };
-      execFileSync(
-        "git",
-        [...gitConfigArgs, "--git-dir", gitDir, "--work-tree", cloneDir, "read-tree", commit],
-        { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", env },
-      );
-      execFileSync(
-        "git",
-        [...gitConfigArgs, "--git-dir", gitDir, "--work-tree", cloneDir, "checkout-index", "-a", "-f"],
-        { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", env },
-      );
+      commit = runGit(["--git-dir", gitDir, "rev-parse", "--verify", "--end-of-options", `${targetRef}^{commit}`], { encoding: "utf8" }).trim();
     }
+    const snapshot = materializeSnapshot(gitDir, commit, cloneDir);
     const realCloneDir = realpathSync(cloneDir);
     const root = options.subdir ? resolve(cloneDir, options.subdir) : cloneDir;
     const within = relative(cloneDir, root);
-    if (within.startsWith("..") || isAbsolute(within)) {
+    if (within === ".." || within.startsWith(`..${sep}`) || isAbsolute(within)) {
       throw new Error("--subdir points outside the cloned repository");
     }
     if (!existsSync(root) || !statSync(root).isDirectory()) {
@@ -425,19 +438,29 @@ export function importRepo(options) {
     }
     const realRoot = realpathSync(root);
     const realWithin = relative(realCloneDir, realRoot);
-    if (realWithin.startsWith("..") || isAbsolute(realWithin)) {
+    if (realWithin === ".." || realWithin.startsWith(`..${sep}`) || isAbsolute(realWithin)) {
       throw new Error("--subdir points outside the cloned repository");
     }
 
     const license = detectLicense(root) ?? detectLicense(cloneDir);
-    const { candidates, executable, scanned } = discoverCandidates(root);
+    const snapshotSkipped = snapshot.skipped.map((item) => ({ ...item, path: toPosix(relative(root, join(cloneDir, item.path))) }));
+    const { candidates, executable, scanned, skipped: scanSkipped } = discoverCandidates(root, { identityComplete: snapshot.skipped.length === 0 });
+    const skipped = [...snapshotSkipped, ...scanSkipped];
+    for (const entry of snapshot.entries) {
+      const path = toPosix(relative(root, join(cloneDir, entry.path)));
+      if (path === ".." || path.startsWith("../") || isAbsolute(path)) continue;
+      if ((SCRIPT_EXTENSIONS.has(extname(path).toLowerCase()) || entry.mode === "100755") && !executable.includes(path)) executable.push(path);
+    }
+    executable.sort();
     const inventory = loadInventory(options.inventory ?? join(CWD, ".advisor-audit", "skills.lock.json"));
 
     const comparison = new Map();
     for (const candidate of candidates) {
       const result = compareWithInventory(candidate, inventory);
       comparison.set(candidate.rel, result);
-      candidate.action = recommendedAction(candidate, result, license);
+      const candidateLicense = candidate.license && !MERGE_SAFE_LICENSES.has(candidate.license)
+        ? { id: candidate.license } : license;
+      candidate.action = recommendedAction(candidate, result, candidateLicense);
     }
 
     const candidatesDir = join(outDir, "candidates");
@@ -457,6 +480,9 @@ export function importRepo(options) {
       subdir: options.subdir ?? null,
       license,
       scannedFiles: scanned,
+      scanComplete: skipped.length === 0,
+      excludedDirectories: [...SKIP_DIRS],
+      skipped,
       executableFiles: executable,
       inventory: inventory ? toPosix(inventory.path) : null,
       candidates: candidates.map((candidate) => ({
@@ -478,9 +504,9 @@ export function importRepo(options) {
 
     mkdirSync(outDir, { recursive: true });
     writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
-    writeFileSync(join(outDir, "proposal.md"), `${renderProposal({ source: options.source, commit, license, candidates, executable, inventory, comparison })}\n`, "utf8");
+    writeFileSync(join(outDir, "proposal.md"), `${renderProposal({ source: options.source, commit, license, candidates, executable, inventory, comparison, skipped })}\n`, "utf8");
 
-    return { outDir, commit, license, candidates, executable, manifest };
+    return { outDir, commit, license, candidates, executable, manifest, quarantine: options.keepClone ? quarantine : null };
   } finally {
     if (!options.keepClone) rmSync(quarantine, { recursive: true, force: true });
   }

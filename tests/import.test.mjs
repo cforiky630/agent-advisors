@@ -16,8 +16,124 @@ import {
   validateSource,
 } from "../scripts/import_repo.mjs";
 import { readSkill } from "../scripts/lib/skill.mjs";
+import { materializeSnapshot, safeSnapshotPath } from "../scripts/lib/git-snapshot.mjs";
+import childProcess from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 
 const SKILL = "---\nname: demo-advisor\ndescription: Review legacy modules and refactoring seams.\nlicense: MIT\n---\n\n# Demo\n";
+
+function fixtureRepo() {
+  const root = mkdtempSync(join(tmpdir(), "aa-import-regression-"));
+  const repo = join(root, "repo");
+  mkdirSync(join(repo, "custom", "demo-advisor", "references"), { recursive: true });
+  writeFileSync(join(repo, "custom", "demo-advisor", "SKILL.md"), SKILL + "Read `references/rule.md`.\n");
+  writeFileSync(join(repo, "custom", "demo-advisor", "references", "rule.md"), "# Rule\n");
+  const git = (args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: repo, encoding: "utf8", stdio: "pipe" });
+  git(["init", "-q"]);
+  const commit = () => { git(["add", "."]); git(["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture"]); };
+  return { root, repo, git, commit };
+}
+
+test("raw imports and local fallback do not invoke smudge or process filters", (t) => {
+  const { root, repo, commit } = fixtureRepo();
+  const marker = join(root, "executed.txt");
+  writeFileSync(join(repo, ".gitattributes"), "payload.txt filter=review\n");
+  writeFileSync(join(repo, "payload.txt"), "original blob\n");
+  const binary = Buffer.from([0, 10, 13, 255, 1, 10]);
+  writeFileSync(join(repo, "asset.bin"), binary);
+  writeFileSync(join(repo, "empty.txt"), "");
+  writeFileSync(join(repo, "filter.mjs"), "import {writeFileSync} from 'node:fs';writeFileSync(process.env.AA_FILTER_MARKER,'executed');\n");
+  commit();
+  const keys = ["GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "AA_FILTER_MARKER"];
+  const old = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const original = childProcess.execFileSync;
+  try {
+    for (const fallback of [false, true]) {
+      if (fallback) {
+        t.mock.method(childProcess, "execFileSync", (cmd, args, options) => {
+          if (cmd === "git" && args.includes("clone")) throw new Error("simulated clone failure");
+          return original(cmd, args, options);
+        });
+        syncBuiltinESMExports();
+      }
+      for (const filter of ["smudge", "process"]) {
+        Object.assign(process.env, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `filter.review.${filter}`,
+          GIT_CONFIG_VALUE_0: "node filter.mjs", AA_FILTER_MARKER: marker });
+        const result = importRepo({ source: repo, allowLocal: true, keepClone: true, out: join(root, `${fallback}-${filter}`) });
+        try {
+          assert.equal(existsSync(marker), false, "repository filter must never run");
+          assert.equal(readFileSync(join(result.quarantine, "repo", "payload.txt"), "utf8"), "original blob\n");
+          assert.deepEqual(readFileSync(join(result.quarantine, "repo", "asset.bin")), binary);
+          assert.equal(readFileSync(join(result.quarantine, "repo", "empty.txt")).length, 0);
+          assert.ok(result.candidates.some((item) => item.rel.endsWith("references/rule.md")));
+        } finally { rmSync(result.quarantine, { recursive: true, force: true }); }
+      }
+    }
+  } finally {
+    t.mock.restoreAll(); syncBuiltinESMExports();
+    for (const key of keys) if (old[key] === undefined) delete process.env[key]; else process.env[key] = old[key];
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("references survive whole-repo, renamed collection and individual-skill imports", () => {
+  const { root, repo, commit } = fixtureRepo();
+  commit();
+  try {
+    for (const [index, subdir] of [null, "custom", "custom/demo-advisor"].entries()) {
+      const result = importRepo({ source: repo, allowLocal: true, subdir, out: join(root, `out-${index}`) });
+      const candidate = result.candidates.find((item) => item.kind === "skill");
+      const installed = join(result.outDir, "candidates", candidate.rel, "..");
+      assert.deepEqual(readSkill(installed).missingReferences, []);
+      assert.ok(result.candidates.some((item) => item.rel.endsWith("references/rule.md")));
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("license restrictions survive name collisions and missing repository licenses", () => {
+  const { root, repo, git, commit } = fixtureRepo();
+  const inventory = join(root, "inventory.json");
+  writeFileSync(inventory, JSON.stringify({ skills: [{ name: "demo-advisor", contentHashVersion: 2, contentHash: "other" }] }));
+  try {
+    for (const [i, license] of [null, "unrecognized license", "GNU GENERAL PUBLIC LICENSE\nVersion 3", "Permission is hereby granted, free of charge"].entries()) {
+      if (license) writeFileSync(join(repo, "LICENSE"), license);
+      if (i === 0) commit(); else { git(["add", "LICENSE"]); git(["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "license"]); }
+      for (const collision of [false, true]) {
+        const result = importRepo({ source: repo, allowLocal: true, inventory: collision ? inventory : join(root, "absent"), out: join(root, `out-${i}-${collision}`) });
+        const candidate = result.manifest.candidates.find((item) => item.kind === "skill");
+        assert.equal(candidate.duplicateName, collision);
+        if (i < 3) assert.match(candidate.action, /^reference only/);
+        else assert.match(candidate.action, collision ? /^merge or replace/ : /^review for adoption/);
+      }
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("scan limits are explicit and large scripts remain in the executable inventory", () => {
+  const { root, repo, commit } = fixtureRepo();
+  try {
+    writeFileSync(join(repo, "large.ps1"), "#".repeat(524289));
+    writeFileSync(join(repo, "large.md"), "#".repeat(524289));
+    const deep = join(repo, ...Array(10).fill("deep"));
+    mkdirSync(deep, { recursive: true });
+    writeFileSync(join(deep, "hidden.md"), "# hidden");
+    commit();
+    const scan = discoverCandidates(repo);
+    assert.ok(scan.executable.includes("large.ps1"));
+    assert.equal(scan.complete, false);
+    assert.ok(scan.skipped.some((item) => item.path === "large.md"));
+    assert.ok(scan.skipped.some((item) => /depth/.test(item.reason)));
+    assert.ok(discoverCandidates(repo, { maxFiles: 1 }).skipped.some((item) => /file limit/.test(item.reason)));
+    const imported = importRepo({ source: repo, allowLocal: true, out: join(root, "out") });
+    assert.equal(imported.manifest.scanComplete, false);
+    assert.ok(imported.manifest.executableFiles.includes("large.ps1"));
+    assert.match(readFileSync(join(imported.outDir, "proposal.md"), "utf8"), /Scan completeness: incomplete/);
+    const snapshot = materializeSnapshot(join(repo, ".git"), "HEAD", join(root, "snapshot"), { maxFileBytes: 100 });
+    assert.ok(snapshot.skipped.some((item) => /byte limit/.test(item.reason)));
+    for (const path of ["../escape", "/outside", ".git/config", "dir\\escape", "file:stream", "CON.txt", "dir/../bad"])
+      assert.equal(safeSnapshotPath(root, path), null);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 
 test("import duplicate checks compare complete skill trees using versioned hashes", () => {
   const root = mkdtempSync(join(tmpdir(), "aa-import-hash-"));

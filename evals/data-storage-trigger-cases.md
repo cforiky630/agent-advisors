@@ -2,7 +2,7 @@
 
 Manual evaluation set for `data-storage-advisor`. Run each prompt in a **fresh session** with only this skill installed, then repeat with the skill removed and compare. A case "triggers" when the `SKILL.md` body enters context — not when the answer merely mentions databases.
 
-CI checks structure and lexical/domain matching for activation/dormancy; it does not run a model. Deferral and actual skill loading require the manual fresh-session runs below. For whether the advisor improves the work rather than merely loading, use [`outcome-protocol.md`](outcome-protocol.md).
+CI checks Level-1 description lexical/domain matching and cross-skill ranking for activation/dormancy; it does not run a model. Deferral and actual skill loading require the manual fresh-session runs below. For whether the advisor improves the work rather than merely loading, use [`outcome-protocol.md`](outcome-protocol.md).
 
 ---
 
@@ -33,6 +33,8 @@ CI checks structure and lexical/domain matching for activation/dormancy; it does
 | 6 | "How do I merge two in-memory JavaScript objects deeply?" | Local memory manipulation. |
 | 7 | "Explain the difference between interface and type alias in TypeScript." | Language typing semantics. |
 | 8 | "Set up an ESLint rule to disallow console.log." | Linter configuration. |
+| 9 | "Tune Redis LRU eviction policy and cache TTL for session storage." | In-memory cache/NoSQL tuning is outside relational SQL scope. |
+| 10 | "Write a MongoDB aggregation pipeline to group orders by region." | Document NoSQL query is outside relational SQL scope. |
 
 ---
 

@@ -57,10 +57,10 @@ This reference provides production-grade architectural and implementation heuris
 
 - **Eliminate Arbitrary Composition Rules**: Do not mandate complex character mixtures (e.g., uppercase + symbol + number) that encourage predictable substitutions (`P@ssw0rd1`).
 - **Enforce Length & Breach Checking**: For conformance to SP 800-63B-4 section 3.1.1.2, require at least 15 characters for single-factor passwords; passwords used only within MFA may be shorter but must have at least 8. Permit a maximum length of at least 64 characters, verify the complete password without truncation, and check a blocklist of common/compromised passwords.
-- **Rate Limit Login Attempts & Progressive Delays**: Mitigate credential stuffing by limiting attempts per account and per IP using distributed storage (Redis). Use CAPTCHA or progressive exponential backoff after 3–5 consecutive failures.
+- **Rate Limit Login Attempts & Progressive Delays**: Mitigate credential stuffing by limiting attempts per account and per IP, reusing gateway/platform limits or shared state only when multi-replica aggregate throttling is required. Use CAPTCHA or progressive exponential backoff after consecutive failures.
 - **Constant-Time Verification**: When verifying user credentials, perform password hash checks even if the user lookup fails, preventing username enumeration through timing discrepancies.
 
-### When This Default Fails (Counter-Indications)
+## When This Default Fails (Counter-Indications)
 - **Protocol-specific requirements**: Check the deployed token profile, authenticator type and standards revision before applying access-token lifetimes or password requirements; do not present local heuristics as universal NIST mandates.
 - **Single-session logout**: Account-wide versioning is too broad; use per-session state/revocation. A stale cache cannot promise immediate revocation.
 - **No BFF requirement**: Retain an established secure client architecture rather than adding a proxy solely to follow this example. Minimize browser token exposure and assess XSS/CSRF explicitly.

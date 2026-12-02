@@ -21,9 +21,6 @@ connections = (CPU_cores * 2) + effective_spindle_count
 - This is a benchmark starting point, not a standard or an optimal SSD formula. The original HikariCP source explicitly leaves SSD applicability unanalysed; effective spindle count can be zero for a fully cached working set.
 - Start conservatively and load-test representative throughput, tail latency, wait time and memory. Budget total backend connections across replicas and retain operational headroom.
 - Use an external connection pooler (e.g., **PgBouncer** in transaction pooling mode or **ProxySQL**) to multiplex thousands of microservice clients onto a small, optimal pool of backend database connections.
-- **When This Default Fails (Counter-Indications)**:
-  - **External Transaction Multiplexers (PgBouncer / RDS Proxy / Supavisor)**: The heuristic concerns **active physical database backend connections**, rather than logical application client pools sitting in front of a transaction-mode pooler.
-  - **High-Wait Foreign Data Wrappers (FDW) or Long Lock Waits**: If backend sessions spend most of their wall-clock time blocked on remote network FDW calls rather than local CPU/NVMe I/O, active backend concurrency must be sized via Little's Law ($L = \lambda W$) while isolating slow workloads into a separate pool.
 
 ---
 
@@ -68,3 +65,12 @@ for (const order of orders) {
    - Wait or assert that the selected read replica has caught up to that LSN before executing read queries.
 3. **Explicit Writer Routing for Invariant Checks**:
    - Critical authorization, quota checks, or idempotency queries must always be routed to the Primary, never to read replicas.
+
+---
+
+## When This Default Fails (Counter-Indications)
+
+- **External transaction multiplexers (PgBouncer / RDS Proxy / Supavisor)**: The HikariCP heuristic applies to **active physical database backend connections**, not logical client pools sitting ahead of a transaction-mode pooler; size client queues separately while keeping backend connections bounded.
+- **High-wait FDW or remote I/O workloads**: When backend sessions spend wall-clock time blocked on remote Foreign Data Wrappers rather than local CPU/storage, size active concurrency with Little's Law ($L = \lambda W$) and isolate slow workloads into a dedicated pool.
+- **Lag exceeding fixed primary-pinning windows**: A 2–5 second pinning window is best-effort; if replica lag exceeds the window or strict read-your-writes is an invariant, require LSN/GTID verification or writer routing.
+- **Small bounded parent collections**: Do not replace simple, already-fast 1-to-1 queries with a complex DataLoader abstraction when a single SQL `JOIN` or `IN (...)` batch suffices.

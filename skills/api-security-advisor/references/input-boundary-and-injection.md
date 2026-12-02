@@ -37,8 +37,6 @@ This reference establishes defensive, production-tested engineering heuristics f
       throw new InvalidRequestError('Invalid sort column');
     }
     ```
-- **Cursor-Based Pagination for Large Tables**:
-  - Unbounded `OFFSET 500000` queries trigger full-table index scans, causing database CPU exhaustion (Denial of Service). Prefer keyset pagination (`WHERE (created_at, id) < (:last_date, :last_id) LIMIT 20`).
 - **ORM Escaping Caveats**: Be vigilant with raw clauses (`findRaw`, `whereRaw`, `$where`) in ORMs (Sequelize, Prisma, TypeORM, Mongoose). Parameterize raw queries explicitly.
 
 ---
@@ -54,10 +52,12 @@ This reference establishes defensive, production-tested engineering heuristics f
   exec(`convert ${userFile} output.png`);
   spawn('convert', [userFile, 'output.png'], { shell: true }); // Still vulnerable!
 
-  // DEFENSIVE:
-  execFile('convert', [userFile, 'output.png']); // shell defaults to false
+  // Array separation stops shell interpretation, but this is still INCOMPLETE:
+  execFile('convert', [userFile, 'output.png']); // userFile may be a tool option or special operand
   ```
-- **Strict Character & Path Whitelisting**: Validate file names and arguments against strict character sets (`^[a-zA-Z0-9._-]+$`).
+- **Validate the Target Program's Operand Grammar**: A character allowlist such as `^[a-zA-Z0-9._-]+$` still accepts `--version` and `..`. Fix the executable and argument count/order; bound lengths, reject option prefixes where operands are required, and check path containment. For commands supporting it, put `--` before operands. Other commands need a documented operand-specific mechanism; do not add `--` blindly.
+- **Indirect Inputs & Capabilities**: Check response files (`@file`), URL schemes, globbing, image pseudo-protocols, configuration loading and output destinations. Argument arrays and `--` do not disable these semantics. Prefer a library or server-generated operand paths when this surface cannot be constrained safely.
+- **Paired Check**: An allowed ordinary file must be processed as one operand; `--version`, a response-file operand and an escaping path must be rejected or safely treated as literal data under the chosen program's documented grammar. Test both branches, with no shell, on the actual executable/version.
 
 ---
 
@@ -93,3 +93,11 @@ This reference establishes defensive, production-tested engineering heuristics f
   - Use standard data-interchange formats (JSON, Protocol Buffers) with strict schema parsing.
 - **Disable XML External Entity (XXE) Resolution**:
   - When parsing XML, explicitly disable DTDs (Document Type Definitions) and external entity resolution in parser configuration.
+
+---
+
+## When This Default Fails (Counter-Indications)
+
+- **Large or streaming payloads**: Materializing multi-megabyte uploads or NDJSON streams into a single edge DTO exhausts memory. Validate incrementally with hard byte/rate/depth limits and check domain invariants before persisting side effects.
+- **Trusted internal typed RPC hops**: Inside the same trust boundary (e.g., an already-verified internal gRPC/library call), avoid duplicating full regex/schema parsing at every internal function; reserve boundary parsing for trust-boundary crossings.
+- **CLI tools that do not honor `--` option termination**: Never append `--` blindly where the target binary rejects it or interprets it as a filename; use a library API instead of a subprocess, or validate operands strictly under that program's documented grammar.

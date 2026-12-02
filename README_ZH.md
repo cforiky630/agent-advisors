@@ -20,12 +20,12 @@
 
 ## 核心定位
 
-> **首行选型边界 —— 静态领域门面 + 运行时断点裁决协议**：当前生态中的“Advisor”分为两类——一类是在任务匹配时按需加载的**领域知识门面**（旨在消除工程判断随机性、压降常驻上下文税），另一类是在长会话关键决策时刻动态介入的**运行时咨询协议**。**Agent Advisors** 以**零依赖技能治理与深模块领域门面**为核心底座，并通过无需外部守护进程的 **[运行时断点裁决协议（Checkpoint Protocol）](docs/CHECKPOINT_PROTOCOL.md)** 补齐长会话动态决策介入能力。
+> **首行选型边界 —— 静态领域门面 + 运行时断点裁决协议**：Agent Advisors 提供按需加载的工程领域指导和长会话关键决策检查。Skill 本身是独立 Markdown；可选治理工具使用 Node.js 和一个锁定版本的 YAML 解析依赖。无需外部守护进程，详见 [运行时断点裁决协议](docs/CHECKPOINT_PROTOCOL.md)。
 
 **Agent Advisors** 采用清晰的双层解耦架构设计：
 
 1. **核心产品 —— 领域顾问库（`skills/`）**：独立于任何脚本或运行时的纯净工程技能资产。每个顾问扮演单一领域的证据门控门面（软件架构设计、防御性 API 安全、数据持久化架构），通过**代码库前置探针（`Probe`）**、**冲突仲裁因果律（`Arbitration`）**与**可证伪失效边界（`Invalidate When`）**，为大模型提供跨会话可复用、可检验的工程决策指导。
-2. **辅助设施 —— 技能治理与开发工具链（`scripts/`）**：一套零外部依赖的静态治理工具，支持多运行时常驻 Token 预算审计、**正/负向触发本体分离与正交豁免分析**、**48 项静态触发检查与 9 项人工让渡场景**，以及外部不可信技能仓库的临时目录隔离导入。
+2. **辅助设施 —— 技能治理与开发工具链（`scripts/`）**：使用一个锁定版本 YAML 解析依赖的静态治理工具，支持多运行时描述 Token 预算估算、**正/负向触发本体分离与正交豁免分析**、覆盖全部 4 个技能的 **72 项静态 Level-1 触发与跨技能排他检查（及 12 项人工让渡场景）**，以及外部不可信技能仓库的临时目录隔离导入。
 
 > **免工具运行说明**：`skills/` 目录下的所有顾问均为完全自闭环的 Markdown 规范文件（`SKILL.md` + `references/`）。普通用户可以直接在任何智能体环境中使用这些顾问，**无需安装 Node.js 依赖，也无需运行任何本地脚本**。
 
@@ -37,7 +37,7 @@
 
 | 顾问名称 | 覆盖工程领域 | 深度参考资料来源 |
 | :--- | :--- | :--- |
-| [`software-design-advisor`](skills/software-design-advisor/) | 综合 8 大软件工程经典体系：子程序构造、深模块设计、重构实施手法、遗留代码接缝、战术 DDD 边界、企业应用架构模式、整洁架构分层与分布式韧性。 | `references/` 下 14 份高密度工程指南 |
+| [`software-design-advisor`](skills/software-design-advisor/) | 综合 8 大软件工程经典体系：子程序构造、深模块设计、重构实施手法、遗留代码接缝、战术 DDD 边界、企业应用架构模式、整洁架构分层与分布式韧性。 | `references/` 下 8 份按场景整合的高密度工程指南 |
 | [`api-security-advisor`](skills/api-security-advisor/) | 实施防御性 API 工程与安全基线：对象级/功能级越权防御（BOLA/BOPLA/BFLA）、令牌与会话规范（JWT/OAuth2/PKCE）、输入边界校验与防注入、密码学原语卫生。 | `references/` 下 4 份应用安全基线指南 |
 | [`data-storage-advisor`](skills/data-storage-advisor/) | 掌舵关系型持久化与并发架构：B-Tree 复合索引（ESR 黄金法则）与游标分页、Schema 反模式规避、MVCC 事务隔离与死锁防御、连接池容量法则。 | `references/` 下 4 份数据库架构指南 |
 | [`advisor-creator`](skills/advisor-creator/) | 顾问合成元技能：提供五阶段标准化流水线与脚手架模板，用于将团队内部的技术规范（ADR）、开发标准或专业文献合成为结构严密的领域顾问。 | `references/` 下 1 份标准顾问模板 |
@@ -53,10 +53,11 @@
 本仓库原生兼容 Claude Code Plugin 规范。直接在 Claude Code 的聊天对话框中输入：
 
 ```text
-/plugin add cforiky630/agent-advisors
+/plugin marketplace add cforiky630/agent-advisors
+/plugin install agent-advisors@agent-advisors
 ```
 
-Claude Code 将自动克隆并载入全部领域顾问，即装即用。
+本版本包含 marketplace.json 和插件 manifest。先注册市场，再选择安装和启用作用域；技能是否触发取决于宿主和任务。对本地克隆，可用 `claude plugin validate .` 校验配置，并用 `claude --plugin-dir .` 加载；配置校验通过不代表模型遵循效果已经验证。
 
 ### 方式二：提示词自举安装（适用于 Cursor、Gemini、Codex 或任何智能体）
 
@@ -68,10 +69,11 @@ Claude Code 将自动克隆并载入全部领域顾问，即装即用。
 
 ### 方式三：交互式向导（适用于已克隆本仓库的开发者）
 
-若您已将本仓库克隆至本地，可直接运行零依赖交互式向导：
+若您已将本仓库克隆至本地，先安装锁定的工具依赖，再运行交互式向导：
 
 ```bash
 # 启动终端交互向导，自动检测本机安装的客户端
+npm ci --ignore-scripts
 node scripts/link_skills.mjs
 ```
 
@@ -164,7 +166,7 @@ node scripts/link_skills.mjs --unlink
 
 # 第二部分：技能治理与工程工具箱（Toolchain）
 
-对于管理多端技能、维护团队统一提示词规范的开发者与架构师，本仓库在 `scripts/` 中提供了一套基于标准库的零依赖静态分析工具集。
+`scripts/` 使用 Node.js 和一个锁定版本的 `yaml` 解析依赖。运行工具前执行 `npm ci --ignore-scripts`；独立安装 Markdown skill 无需 npm。
 
 ```text
 scripts/
@@ -186,7 +188,7 @@ npm run audit
 - **分运行时 Token 开销评估**：分别计算 Claude Code、Cursor、Codex 与 Gemini/Antigravity 每轮系统提示词的描述常驻开销。
 - **跨目录物理副本去重**：自动识别并合并跨运行时的相同物理副本，同时检测同名技能在不同目录下的内容漂移。
 - **正/负向触发本体分离与重叠度分析**：通过 `splitTriggerSurface` 自动剥离 `Do not trigger for...` 反触发子句，结合词项相似度（$0.6 \times \text{Dice}$）、领域标签交集（$0.4 \times \text{Jaccard}$）与**正交边界豁免折扣（Orthogonality Discount）**筛选需要人工核查的重叠候选对。
-- **静态触发检查（`npm run validate`）**：对 24 项正向与 24 项休眠案例执行词项/领域标签启发式检查；另外 9 项让渡案例明确列为人工运行时评估。静态分数不代表模型实际加载技能或改善输出。
+- **静态触发检查（`npm run validate`）**：对全部 4 个技能的 32 项正向与 40 项休眠案例执行纯 Level-1 描述词项/领域标签及跨技能排序启发式检查；另外 12 项让渡案例明确列为人工运行时评估。静态分数不代表模型实际加载技能或改善输出。
 - **冲突能力边界**：脚本确定性检查安装冲突和内容漂移，触发重叠仅作为核查候选；规则含义冲突由 `advisor-creator` 或人工裁决，脚本不自动合并或仲裁。
 - **输出产物**：在 `.advisor-audit/audit-report.md` 输出诊断报告，在 `.advisor-audit/skills.lock.json` 输出确定性清单锁文件（详见 [`docs/AUDIT.md`](docs/AUDIT.md)）。
 
@@ -198,7 +200,7 @@ npm run audit
 node scripts/import_repo.mjs https://github.com/owner/repo --ref main
 ```
 
-- 将仓库拉取到系统临时隔离目录，强制禁用 Git Hooks、文件系统监控与子模块递归；
+- 不做 checkout，通过 `ls-tree`/`cat-file` 读取提交中的原始 blob，不调用内容过滤器、归档转换或仓库脚本；同时禁用 Git Hooks、文件系统监控与子模块递归；
 - 对 `--subdir` 目标实施严格的符号链接真实路径边界校验；
 - 仅提取 Markdown 候选资产（`SKILL.md`、`AGENTS.md`、`CLAUDE.md`、`.cursor/rules/*.mdc`）；可执行脚本仅做安全标记，绝不执行与复制；
 - 在 `.advisor-import/<repo>/proposal.md` 输出采纳评估报告。
@@ -217,9 +219,11 @@ node scripts/import_repo.mjs https://github.com/owner/repo --ref main
 
 ## 本地开发与质量保证
 
-仅依赖 **Node.js >= 20** 原生能力，无需安装任何第三方 npm 依赖包。
+需要 **Node.js >= 20**。工具使用 `package-lock.json` 锁定的 `yaml` 依赖，以兼容实际 frontmatter 语法。
 
 ```bash
+npm ci --ignore-scripts
+
 # 执行技能结构、150行限制、必填章节与相对链接完整性校验
 npm run validate
 

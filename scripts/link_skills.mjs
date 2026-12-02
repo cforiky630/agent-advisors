@@ -38,6 +38,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 import { parseFrontmatter, readSkill } from "./lib/skill.mjs";
+import { defaultSkillRoots } from "./lib/runtime-roots.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const DEFAULT_SKILLS_DIR = join(ROOT, "skills");
@@ -106,37 +107,13 @@ export function listRepoSkills(
   return records.filter((record) => record.name.endsWith("-advisor"));
 }
 
-const ALL_DEFAULT_AGENTS = [
-  "claude-user",
-  "claude-project",
-  "cursor-project",
-  "codex",
-  "gemini",
-  "cc-switch",
-];
+const ALL_DEFAULT_AGENTS = defaultSkillRoots({ home: "", cwd: "" }).map((root) => root.scope);
 
 function mapAgentRoot(agentName, { home, cwd }) {
-  switch (agentName) {
-    case "claude":
-    case "claude-user":
-      return { agent: "claude", scope: "claude-user", path: join(home, ".claude", "skills") };
-    case "claude-project":
-      return { agent: "claude-project", scope: "claude-project", path: join(cwd, ".claude", "skills") };
-    case "cursor":
-    case "cursor-project":
-      return { agent: "cursor", scope: "cursor-project", path: join(cwd, ".cursor", "skills") };
-    case "cursor-user":
-      return { agent: "cursor", scope: "cursor-user", path: join(home, ".cursor", "skills") };
-    case "codex":
-      return { agent: "codex", scope: "codex", path: join(home, ".codex", "skills") };
-    case "gemini":
-    case "antigravity":
-      return { agent: "gemini", scope: "gemini", path: join(home, ".gemini", "skills") };
-    case "cc-switch":
-      return { agent: "cc-switch", scope: "cc-switch", path: join(home, ".cc-switch", "skills") };
-    default:
-      throw new Error(`Unknown agent target: ${agentName}`);
-  }
+  const scope = ({ claude: "claude-user", cursor: "cursor-project", antigravity: "gemini" })[agentName] ?? agentName;
+  const root = defaultSkillRoots({ home, cwd }).find((entry) => entry.scope === scope);
+  if (!root) throw new Error(`Unknown agent target: ${agentName}`);
+  return root;
 }
 
 /**
@@ -366,7 +343,7 @@ export function linkSkills({
               skill: skill.name,
               source: sourcePath,
               target: dest,
-              status: "replaced",
+              status: dryRun ? "would-replace" : "replaced",
             });
           } else {
             results.push({
@@ -761,7 +738,7 @@ export function parseArgs(argv) {
 
 const USAGE = `Usage: node scripts/link_skills.mjs [options]
 
-Zero-dependency installer and manager for AI coding agent advisors.
+Installer and manager for AI coding agent advisors (run npm ci first).
 
 Options:
   --client, --agent, -c <name>  Target agent(s): claude, cursor, gemini, codex, cc-switch, all
@@ -785,7 +762,7 @@ export async function runInteractiveWizard({ skillsDir = DEFAULT_SKILLS_DIR } = 
   try {
     output.write("\n╔════════════════════════════════════════════════════════════════════════╗\n");
     output.write("║           Agent Advisors — Interactive Skill Installer                 ║\n");
-    output.write("║  Zero-dependency distributor for Claude Code, Cursor, Gemini & Codex   ║\n");
+    output.write("║  Skill distributor for Claude Code, Cursor, Gemini & Codex            ║\n");
     output.write("╚════════════════════════════════════════════════════════════════════════╝\n\n");
 
     const detected = detectInstalledAgents();

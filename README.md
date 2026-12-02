@@ -25,7 +25,7 @@
 **Agent Advisors** is a dual-layer open-source repository designed for the AI coding agent ecosystem:
 
 1. **The Core Asset — Domain Advisors (`skills/`)**: Standalone, runtime-agnostic engineering skills. Each advisor acts as an evidence-gated domain facade (Software Architecture, Defensive API Security, Database Persistence), guiding models with concrete codebase probes (`Probe`), trade-off rationales (`Arbitration`), and falsifiability bounds (`Invalidate When`) without persistent prompt bloat.
-2. **The Governance Toolchain (`scripts/`)**: An optional, zero-dependency management suite to audit token overhead across runtimes, analyze positive/negative trigger ontologies, run 48 static trigger checks and report 9 manual deferral scenarios, and evaluate untrusted third-party skill repositories in a temporary quarantine directory.
+2. **The Governance Toolchain (`scripts/`)**: An optional Node.js management suite with one locked YAML-parser dependency to audit estimated token overhead, analyze positive/negative trigger ontologies, run 72 static Level-1 trigger checks (with cross-skill ranking) across all 4 skills and report 12 manual deferral scenarios, and inspect untrusted third-party repositories in a temporary quarantine directory.
 
 > **Zero Tooling Requirement**: The advisors under `skills/` are pure, self-contained Markdown assets (`SKILL.md` + `references/`). You can adopt and run the advisors directly in any agent runtime without ever installing Node.js dependencies or invoking script tooling.
 
@@ -37,7 +37,7 @@
 
 | Advisor | Scope | Reference Lineage |
 | :--- | :--- | :--- |
-| [`software-design-advisor`](skills/software-design-advisor/) | Synthesizes 8 software engineering domains: routine construction, deep modules, refactoring mechanics, legacy code seams, tactical DDD, enterprise patterns, clean architecture, and distributed resilience. | 14 distilled engineering guides in `references/` |
+| [`software-design-advisor`](skills/software-design-advisor/) | Synthesizes 8 software engineering domains: routine construction, deep modules, refactoring mechanics, legacy code seams, tactical DDD, enterprise patterns, clean architecture, and distributed resilience. | 8 scenario-aligned engineering guides in `references/` |
 | [`api-security-advisor`](skills/api-security-advisor/) | Enforces defensive API engineering: object- and function-level authorization (BOLA/BOPLA/BFLA), token and session hygiene (JWT/OAuth2/PKCE), boundary parsing and injection prevention, and cryptographic primitives. | 4 distilled security baselines in `references/` |
 | [`data-storage-advisor`](skills/data-storage-advisor/) | Governs relational persistence architecture: B-Tree composite indexing (ESR rule) and keyset pagination, relational schema antipatterns, MVCC transaction isolation, and connection pool sizing. | 4 distilled database guides in `references/` |
 | [`advisor-creator`](skills/advisor-creator/) | Meta-skill providing a five-stage synthesis pipeline and skeleton template to consolidate internal team standards or technical literature into new domain advisors. | 1 structural template in `references/` |
@@ -48,15 +48,16 @@
 
 Adopting an advisor requires no background processes or configuration files. Choose the path that fits your runtime:
 
-### Option A: Claude Code Plugin (Zero Terminal Commands)
+### Option A: Claude Code Plugin
 
 This repository conforms natively to the Claude Code plugin specification. In your Claude Code chat interface, run:
 
 ```text
-/plugin add cforiky630/agent-advisors
+/plugin marketplace add cforiky630/agent-advisors
+/plugin install agent-advisors@agent-advisors
 ```
 
-Claude Code clones and loads all domain advisors automatically into your active session.
+This version ships `.claude-plugin/marketplace.json` and the plugin manifest. Register the marketplace, then install and enable the plugin in the desired scope. Skill activation depends on the host and task. For a local checkout, verify the manifests with `claude plugin validate .` and load it with `claude --plugin-dir .`; local schema validation does not demonstrate actual model adherence.
 
 ### Option B: Prompt-Driven Installation (Cursor, Gemini, Codex, or Claude)
 
@@ -68,10 +69,11 @@ Please download the domain advisors from https://github.com/cforiky630/agent-adv
 
 ### Option C: Interactive Installer CLI (For Repository Clones)
 
-If you have cloned this repository locally, launch the zero-dependency interactive wizard:
+If you have cloned this repository locally, install its locked tooling dependency and launch the interactive wizard:
 
 ```bash
 # Launches terminal menu with auto-detection of active runtimes
+npm ci --ignore-scripts
 node scripts/link_skills.mjs
 ```
 
@@ -164,7 +166,7 @@ Once installed, prompts matching an advisor's domain automatically activate its 
 
 # Part II: Skill Governance Toolchain
 
-For developers, team leads, and agent architects managing growing skill sets across multiple runtimes, this repository provides a zero-dependency static analysis toolchain in `scripts/`.
+For developers, team leads, and agent architects managing growing skill sets across multiple runtimes, `scripts/` provides static tooling using Node.js and a locked `yaml` parser. Run `npm ci --ignore-scripts` once before using it; standalone Markdown skills need no npm setup.
 
 ```text
 scripts/
@@ -186,7 +188,7 @@ npm run audit
 - **Per-Runtime Token Overhead**: Calculates persistent description tokens across Claude Code, Cursor, Codex, and Gemini/Antigravity (excluding passive stores like `~/.cc-switch/skills`).
 - **Cross-Directory Deduplication**: Merges identical physical copies while flagging content drift across roots.
 - **Positive/Negative Trigger Ontology & Overlap Analysis**: Separates positive triggers from `Do not trigger for...` anti-trigger clauses (`splitTriggerSurface`), scores pairs via $0.6 \times \text{Dice} + 0.4 \times \text{Jaccard}$, and applies an **Orthogonality Discount** when skills explicitly exclude each other's domains.
-- **Static trigger checks (`npm run validate`)**: 24 activation and 24 dormancy cases use lexical/domain heuristics; 9 deferral cases require manual runtime evaluation. Static checks do not demonstrate actual skill loading or improved model outputs.
+- **Static trigger checks (`npm run validate`)**: 32 activation and 40 dormancy cases across all 4 skills use Level-1 description-only lexical/domain heuristics and cross-skill ranking; 12 deferral cases require manual runtime evaluation. Static checks do not demonstrate actual skill loading or improved model outputs.
 - **Conflict boundaries**: Installation collisions and content drift are checked deterministically; trigger overlap is a review candidate. Doctrinal contradictions require `advisor-creator` or human judgment; scripts do not automatically merge or arbitrate them.
 - **Reports**: Outputs human-readable diagnostics to `.advisor-audit/audit-report.md` and a deterministic lockfile to `.advisor-audit/skills.lock.json`. See [`docs/AUDIT.md`](docs/AUDIT.md).
 
@@ -198,7 +200,7 @@ Inspect external repositories as data in a temporary quarantine directory. This 
 node scripts/import_repo.mjs https://github.com/owner/repo --ref main
 ```
 
-- Clones into an dedicated temporary directory with Git hooks, filesystem monitors, and submodules disabled.
+- Clones without checkout, then reads committed blobs with `ls-tree`/`cat-file`; Git content filters, archive transformations and repository scripts are not invoked. Hooks, filesystem monitors and submodule recursion are disabled.
 - Enforces strict path traversal and symbolic link containment on `--subdir` targets.
 - Copies only Markdown candidate assets (`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/*.mdc`); executable scripts are cataloged as security flags but never copied or executed.
 - Emits an adoption assessment report at `.advisor-import/<repo>/proposal.md`.
@@ -217,9 +219,11 @@ Instead of shifting domain modeling onto the user, `advisor-creator` automatical
 
 ## Development & Quality Assurance
 
-Requires **Node.js >= 20** with zero third-party npm dependencies.
+Requires **Node.js >= 20**. Tooling uses the `yaml` dependency pinned in `package-lock.json` for compatible frontmatter parsing.
 
 ```bash
+npm ci --ignore-scripts
+
 # Validate frontmatter schemas, 150-line limits, headings, and relative links
 npm run validate
 
