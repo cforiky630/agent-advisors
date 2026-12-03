@@ -10,13 +10,10 @@ Synthesizes *Working Effectively with Legacy Code* (Michael Feathers) for changi
 
 ## 1. Safe Change Workflow
 
-Legacy code is code that lacks trustworthy tests. When modifying risky existing behavior:
-1. Identify the exact change point and sketch downstream effects (callers, mutated state, external I/O).
-2. Find a test point or pinch point where observable effects can be asserted cleanly.
-3. Break only the dependencies blocking test instantiation (time, randomness, globals, static singletons, network/DB).
-4. Write **characterization tests** capturing what the code *currently does* (even quirks relied on by consumers; flag suspicious bugs for clarification rather than silently altering them).
-5. Apply the requested behavior change using minimal surgical moves.
-6. Leave the touched area more testable without launching an unrelated whole-module cleanup.
+1. Identify the intended change and trace its callers, persisted state, and external effects through the normal entry point.
+2. Reuse any check that covers the required behavior. If a material gap remains, find the nearest observable test point and break only the dependency blocking a reliable check, such as time, global state, or network I/O.
+3. Characterize the behavior that must survive, including quirks consumers rely on. For the reported defect, write a regression check for the intended result.
+4. Apply the smallest change and verify both the intended result and the behavior that must survive. Use checks through the normal entry point where an extracted helper cannot establish the outcome.
 
 ---
 

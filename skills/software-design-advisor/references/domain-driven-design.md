@@ -23,6 +23,8 @@ Invest modeling rigor where domain complexity and business differentiation live:
 
 ## 2. Tactical Building Blocks & Small-Aggregate Rule
 
+Trace the write paths before choosing a building block. A validation rule repeated across handlers may need only a shared policy or value object. Repeated transitions over an entity's lifecycle can move to that entity. Choose an aggregate when related state needs a common boundary to enforce invariants. Verify the persistence guarantee for competing writes, such as a constraint, conditional update, or the required transaction isolation.
+
 - **Value Object**: Immutable, equality by value, validates invariants on construction, side-effect-free operations (eliminates Primitive Obsession).
 - **Entity**: Continuous identity and controlled lifecycle transitions via domain methods (never arbitrary public setters).
 - **Aggregate Root**: Transactional consistency boundary. Keep aggregates small (prefer single-entity roots + value objects), mutate only through the root, never expose mutable child collections, reference other aggregates **by ID only**, and modify one aggregate per transaction by default (coordinate across aggregates asynchronously via past-tense **Domain Events**).
@@ -56,4 +58,4 @@ export class Order {
 
 - **Simple CRUD, configuration tables, or generic subdomains**: Introducing aggregate roots, value-object wrappers, specifications, and domain events on flat CRUD adds ceremony with zero invariant benefit; use a flat Transaction Script or Active Record.
 - **Read-heavy reporting, search, or tabular analytics**: Bypass rich write aggregates for read queries; use direct SQL projections or read models rather than hydrating object graphs.
-- **Cross-entity invariants needing single-DB atomicity**: When two concepts genuinely must commit together in one local ACID transaction without eventual consistency tolerance, merge them into one consistency boundary or use one local transaction rather than splitting into premature domain events.
+- **Isolated concurrency rule**: Use a conditional update for a single stock decrement guarded by available quantity. When multiple writes must commit together in one database, put them in the required transaction boundary and verify how the rule holds under competing writes. Add a shared domain owner when multiple use cases need to express and maintain the same lifecycle rule.

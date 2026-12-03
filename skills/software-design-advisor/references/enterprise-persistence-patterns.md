@@ -12,9 +12,9 @@ Synthesizes *Patterns of Enterprise Application Architecture* (Fowler) for placi
 
 | Pattern | Best Fit | Guardrail |
 | :--- | :--- | :--- |
-| **Transaction Script** | Simple, independent use cases or thin CRUD flows | Keep scripts concise; escalate when duplication or multi-step invariants grow. |
+| **Transaction Script** | Simple use cases with a clear rule owner or thin CRUD flows | Use the existing transaction boundary and enforce consistency where the data is written. |
 | **Table Module** | Set-oriented calculations centered on tabular datasets | Do not fabricate per-row entities when operations are inherently set-based. |
-| **Domain Model** | Rich lifecycles, stateful collaborations, concurrent invariants | Keep domain objects ignorant of HTTP transport and SQL mechanics. |
+| **Domain Model** | Shared business rules or lifecycle transitions enforced across use cases | Give the rule one domain owner and use persistence guarantees to protect it under concurrent writes. |
 
 - **Service Layer**: Coordinates application workflows, explicit transaction scopes, and authorization orchestration without absorbing core domain branching or leaking UI/HTTP concepts.
 - **Data Transfer Object (DTO) & Remote Facade**: Use DTOs strictly as transport boundaries between processes or layers (no domain logic inside DTOs). Use coarse-grained Remote Facades only across real remote boundaries to avoid chatty round-trips.

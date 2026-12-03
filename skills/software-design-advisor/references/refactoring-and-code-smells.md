@@ -10,9 +10,9 @@ Synthesizes *Refactoring* (Fowler) and the Refactoring.Guru catalog into smell-d
 
 ## 1. Core Discipline
 
-- **The Two Hats Principle**: Separate structural refactoring from behavior changes (features or bug fixes). Complete preparatory refactoring under green tests first, then switch hats to modify behavior.
-- **The Rule of Three**: Write logic directly once; tolerate a second copy until the real variation axis is clear; extract on the third occurrence (never merge coincidental similarity that evolves for independent reasons).
-- **Diagnose -> Treat -> Verify -> Stop**: Name the concrete smell, apply the smallest behavior-preserving move that unblocks the task, run tests after each step, and stop instead of cascading into unrelated files.
+- **The Two Hats Principle**: When both structural and behavior changes are justified, verify behavior-preserving steps separately from the intended behavior change. A local fix with existing verification can go straight to the defect. Prepare the smallest seam first if the current structure blocks a safe fix or a focused check.
+- **Shared Rule Ownership**: Extract a shared decision once callers demonstrably depend on the same rule changing together. Keep similar code with its current owner when the requirements can change independently. Repetition is a clue to inspect those requirements.
+- **Diagnose, Treat, Verify**: Identify the concrete problem, make the smallest behavior-preserving move that addresses it, and check the affected behavior. Before removing a branch or wrapper, check the callers, tests, or history that explain its original purpose. Remove it once supported callers and stored data no longer need it.
 
 ---
 
@@ -62,7 +62,7 @@ function calculatePay(emp: Employee): number {
 
 ## When This Default Fails (Counter-Indications)
 
-- **Untested legacy code without a seam**: Halt deep structural refactoring until a seam and characterization tests lock down observable behavior first.
+- **Uncovered behavior with material risk**: Characterize the required behavior through the normal entry point before changing the structure. Introduce a seam when current dependencies prevent a reliable focused check.
 - **Component slated for imminent replacement**: Do not clean internals when the module sits behind a stable boundary and is scheduled for deletion or clean-room replacement.
 - **Active incident hotfix**: Apply the minimal contained fix to restore production stability first; defer structural cleanup to a verified follow-up change.
 - **Cosmetic churn**: Do not rename stable symbols or reorganize files solely for style symmetry when no smell is obstructing the requested work.

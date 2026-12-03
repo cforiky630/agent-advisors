@@ -10,19 +10,25 @@ Synthesizes *Release It!* (Nygard) and application-level distributed reliability
 
 ## 1. Deadlines, Retries & Timeout Ambiguity
 
-- **Explicit Deadlines Everywhere**: Never leave library-default infinite timeouts on outbound calls; size deadlines intentionally per dependency and fail fast when budgets expire.
+- **End-to-end deadline**: Bound the total time consumed by attempts and waits. Reuse the SDK policy when its time and failure budget fit the operation.
 - **Retry Discipline**:
-  1. Classify faults first: only transient transport/5xx errors retry; validation (4xx) or auth denials fail immediately.
-  2. Prove the operation is naturally idempotent or attach a **stable operation idempotency key** with verified provider retention/scope.
-  3. Retry at **one chosen layer**: count SDK/proxy retries inside the caller's end-to-end deadline (exponential backoff + jitter where contention warrants it) to prevent multiplicative retry storms.
-- **Timeout Ambiguity Is Not Failure**: A remote timeout or crash may occur *after* the provider executed the side effect. Never mint a fresh idempotency key on retry; preserve durable operation state (`pending` / `unknown`) and reconcile via provider lookup or idempotent callback.
+  1. Classify the fault using the dependency's documented retry policy. Surface validation failures and authorization denials immediately.
+  2. Establish that replay is safe. Use natural idempotency or the same operation key with a provider guarantee that covers this operation, scope, and arrival time. Verify the provider's retention window and account for delayed redelivery.
+  3. Use one retry layer and include SDK and proxy attempts in the caller's deadline. Use backoff and jitter where contention warrants them.
+- **Unknown outcomes**: A timeout or crash can follow a successful side effect. Retain the original operation reference and durable outcome state. Reconcile via provider lookup or idempotent callback when replay safety is uncertain. A missing lookup result permits a new attempt only when the provider guarantees it rules out both a completed and an in-flight effect.
 
 | Failure Boundary | Required Behavior |
 | :--- | :--- |
-| Crash after local reservation, before remote call | Resume from durable pending state or expire only with evidence call never ran. |
-| Provider succeeds, response times out / lost | Query provider by stable operation reference or retry with the *same* key. |
+| Process crashes with a durable pending record | Resume when evidence shows the request was never sent or replay is proven safe. Hold the reservation while the outcome is unresolved. |
+| Provider response is lost after a request may have reached it | Query by stable reference or replay within the deadline and the verified idempotency guarantee. If either guarantee ends, retain the unknown outcome and reconcile it. |
 | Provider succeeds, local finalization commit fails | Reconcile from provider reference and finalize conditionally once. |
-| Duplicate callbacks or concurrent retries | Unique operation ID + conditional state update apply the effect at most once. |
+| Duplicate callbacks or concurrent finalization | Use the operation ID and a conditional state update to apply local finalization once. |
+
+### When your interface accepts idempotency keys
+
+- Claim the key atomically within the authorized caller and operation scope before running the side effect. Bind the claim to the request intent and retain it for the supported redelivery window.
+- For a matching duplicate, return the recorded result or a bounded in-progress response. Reject reuse for a different intent. An unresolved attempt goes through the recovery path before another worker can execute it.
+- A local claim coordinates local workers. For an external effect that may have happened before a crash, recovery still depends on the external provider's replay or lookup guarantee.
 
 ---
 
@@ -37,6 +43,6 @@ Synthesizes *Release It!* (Nygard) and application-level distributed reliability
 
 ## When This Default Fails (Counter-Indications)
 
-- **Invariant wholly inside one database**: Use one local ACID transaction; do not introduce reservations, outboxes, or saga state machines when no external side effect exists.
-- **Non-idempotent provider lacking deduplication or result lookup**: Never attach an automatic retry wrapper to an ambiguous non-idempotent action (e.g., unkeyed email/charge); record `unknown` state and route to manual or out-of-band reconciliation.
+- **Invariant wholly inside one database**: Use a local transaction with the appropriate consistency guarantees when all effects fit inside it. An outbox or saga needs a delivery or cross-boundary recovery requirement.
+- **Replay guarantee unavailable or expired**: Keep an ambiguous side effect in `unknown` state. Use authoritative lookup, callback, or a defined manual or out-of-band resolution path.
 - **Low-traffic calls or sufficient SDK defaults**: Do not stack custom circuit breakers or retry frameworks on top of an SDK retry policy that already satisfies the deadline, idempotency, and failure budget.

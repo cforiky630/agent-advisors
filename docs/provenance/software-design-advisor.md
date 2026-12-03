@@ -44,3 +44,7 @@ This document provides formal bibliographic attribution, copyright provenance, a
 ## Retry and Recovery Verification (2026-11-05)
 
 [Amazon Builders' Library: Making retries safe with idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) describes request identity and side-effect safety. [AWS Saga orchestration guidance](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-orchestration.html) covers participant idempotency, compensation and crash handling. The advisor's conditional-finalization and reconciliation checklist is an engineering synthesis, not a claim that every workflow needs Saga orchestration or achieves cross-system ACID.
+
+## Comparison with Agent Skills (2026-12-03)
+
+Addy Osmani's [API and Interface Design](https://github.com/addyosmani/agent-skills/blob/e997ac5b9a74eab332d5e9793bb38a38c8cfdd74/skills/api-and-interface-design/SKILL.md) informed the checks for observable contracts, idempotency claim and intent, and key retention. [Code Simplification](https://github.com/addyosmani/agent-skills/blob/e997ac5b9a74eab332d5e9793bb38a38c8cfdd74/skills/code-simplification/SKILL.md) informed the checks for behavior preservation and the original purpose of code before removing it. The advisor applies these checks at the relevant decision point using the project's existing conventions and verification.

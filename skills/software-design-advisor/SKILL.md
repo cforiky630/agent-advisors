@@ -6,55 +6,53 @@ license: MIT
 
 # Software Design Advisor
 
-Synthesize software engineering principles into construction discipline, deep modularity, and clear readability over cleverness or style theater.
+Use repository evidence to choose designs that make responsibilities clear and preserve required behavior.
 
 ## Quick Use
 
-Start from the requested behavior/design change and its callers or tests. Select the matching scenario below; inspect codebase evidence before applying a trade-off, read a linked reference only for an unresolved detail, and deliver the smallest justified change.
+Trace the affected behavior through its normal entry point. Identify what should change and what callers or stored data depend on. Inspect the relevant implementation, dependencies, and framework capabilities for an existing solution. Choose the smallest justified change and verify it through the affected entry point. Use the matching decision below when a design choice remains.
 
 ---
 
-## 1. Scenario Decision Matrix (8 Core Domains & Level-3 Routing)
+## 1. Scenario Decision Matrix (On-Demand References)
 
-Load a Level-3 reference **only** when pattern-level detail is needed:
-
-| Engineering Domain | Primary Reference | Key Architectural Focus | Level-3 Reference (On-Demand Only) |
+| Decision | Primary Reference | What to Resolve | On-Demand Detail |
 | :--- | :--- | :--- | :--- |
-| **Routine Construction & Defensiveness** | *Code Complete* & *Pragmatic Programmer* | Intent-revealing names, flat guard clauses, knowledge DRY, boundary validation. | `references/construction-and-pragmatism.md` |
-| **Module Depth & Interface Design** | *A Philosophy of Software Design* | Deep modules hiding internals behind narrow interfaces; define errors away. | `references/module-depth-and-interfaces.md` |
-| **Code Smells & Standard Refactoring** | *Refactoring* & *Refactoring.Guru* | Smell-driven steps, Two Hats discipline, catalog moves without shallow churn. | `references/refactoring-and-code-smells.md` |
-| **Legacy Modernization & Seams** | *Working Effectively with Legacy Code* | Identify seams, break test-blocking dependencies, lock behavior with characterization tests. | `references/legacy-seams-and-testing.md` |
-| **Core Domain Modeling (DDD)** | *DDD* / *IDDD* / *DDD Distilled* | Subdomain fit, ubiquitous language, bounded contexts, small aggregates, ID refs. | `references/domain-driven-design.md` |
-| **Enterprise Persistence & Mapping** | *Patterns of Enterprise App Arch* (PoEAA) | Transaction Script vs Domain Model, Service Layer, Unit of Work, Data Mapper. | `references/enterprise-persistence-patterns.md` |
-| **System Layering & Decoupling** | *Clean Architecture* & *Clean Code* | Inward dependency rule (DIP); core policies independent of frameworks/transports. | `references/clean-architecture-and-layering.md` |
-| **Distributed Systems & Resilience** | *DDIA* & *Release It!* | Deadlines, retry/idempotency safety, ambiguity recovery, bulkheads, backpressure. | `references/distributed-resilience-and-recovery.md` |
+| Simplify a routine | *Code Complete* & *The Pragmatic Programmer* | Readability, validation boundary, and ownership of duplicated rules. | [Construction and pragmatism](references/construction-and-pragmatism.md) |
+| Shape a module or evolve its interface | *A Philosophy of Software Design* | Caller obligations, hidden implementation decisions, and observable behavior. | [Module depth and interfaces](references/module-depth-and-interfaces.md) |
+| Remove a code smell | *Refactoring* & *Refactoring.Guru* | The smallest behavior-preserving move that addresses an observed problem. | [Refactoring and code smells](references/refactoring-and-code-smells.md) |
+| Change behavior that is hard to verify | *Working Effectively with Legacy Code* | A representative entry point, required behavior, and any test-blocking dependency. | [Legacy seams and testing](references/legacy-seams-and-testing.md) |
+| Give business rules a clear owner | *DDD* / *IDDD* / *DDD Distilled* | Rule duplication, lifecycle transitions, and consistency boundaries. | [Domain-driven design](references/domain-driven-design.md) |
+| Place transaction and mapping responsibilities | *Patterns of Enterprise Application Architecture* | Transaction ownership, persistence mapping, and reuse of the existing ORM. | [Enterprise persistence patterns](references/enterprise-persistence-patterns.md) |
+| Decide whether a layer or port earns its place | *Clean Architecture* & *Clean Code* | Which policies need independence from framework or I/O changes. | [Clean architecture and layering](references/clean-architecture-and-layering.md) |
+| Recover after a remote failure | *DDIA* & *Release It!* | Total deadline, replay safety, and recovery when the outcome is unknown. | [Distributed resilience and recovery](references/distributed-resilience-and-recovery.md) |
 
 ---
 
 ## 2. Engineering Trade-offs & Synthesis Principles
 
-Before selecting an architectural branch, run the **Probe** and verify **Invalidate When**:
+Use each probe for the decision it informs. Check what evidence would change the choice.
 
-1. **Module Granularity (Deep Modules vs. Micro-Functions)**:
-   - **Probe**: Inspect caller count, parameter pass-through chains, and files traversed per state transition.
-   - **Arbitration**: **Prioritize Deep Modules.** Consolidate pass-throughs that share one cohesive responsibility; never merge independent reasons to change by line count.
-   - **Invalidate When**: A pure calculation must be extracted as a testable seam in legacy I/O, or two callers share a stateless algorithmic kernel.
-2. **Refactoring vs. Behavioral Changes (Two Hats)**:
-   - **Probe**: Check `git status`/diff and test coverage on the target module before editing.
-   - **Arbitration**: **Temporal Separation.** Finish structural refactoring under green tests before altering behavior.
-   - **Invalidate When**: The behavior fix requires a minimal structural seam first; add only that seam with a regression test, fix the behavior, and defer cleanup.
-3. **Legacy Modernization (Seams vs. Rewrite)**:
-   - **Probe**: Check whether characterization or contract tests cover the target path and error branches.
-   - **Arbitration**: **Protect Behavior via Seams First.** Inject a seam and characterization tests before restructuring untested code.
-   - **Invalidate When**: Code is demonstrably dead, a disposable prototype, or already covered by contract tests; delete dead code or rely on existing tests.
-4. **Error Handling (Define Errors Away vs. Explicit Domain Errors)**:
-   - **Probe**: Inspect caller error boilerplate and distinguish programmer bugs from runtime failures.
-   - **Arbitration**: **Define Errors Out of Existence First** (e.g., idempotent delete/clamp); assert internal invariants and raise contextual errors at boundaries. Never swallow exceptions.
-   - **Invalidate When**: Silent idempotency would hide security violations, ledger mismatches, or data corruption.
-5. **Architectural Proportionality (Flat Service vs. Full DDD)**:
-   - **Probe**: Count concurrent multi-entity invariants and cross-service state transitions in the spec.
-   - **Arbitration**: **Default to Flat Service / Transaction Script.** Add richer domain boundaries only when real invariants or independent change axes demand them.
-   - **Invalidate When**: Concurrent cross-entity invariants (e.g., quota reservation + ledger deduction) suffer drift in procedural scripts.
+1. **Module depth and extraction**
+   - **Probe**: Trace a representative call. Identify parameters callers forward, internal decisions callers must know, and responsibilities that change together.
+   - **Arbitration**: Keep a cohesive flow together. Fold pass-through layers into the owner when doing so hides coordination or reduces edits required for the same rule.
+   - **Invalidate When**: A shared rule needs one owner, a narrow seam makes coupled I/O testable, or responsibilities change independently. Extract that specific boundary.
+2. **Behavior changes and refactoring (Two Hats)**
+   - **Probe**: Inspect the current diff, normal entry point, existing tests, and required observable behavior. Identify the actual defect or structural obstacle.
+   - **Arbitration**: Fix behavior directly when the existing structure allows focused verification. When structural work is also justified, verify behavior-preserving steps independently of the intended behavior change.
+   - **Invalidate When**: Existing checks cannot establish required behavior. Use a focused characterization check for behavior that must survive, and introduce a seam only if a dependency blocks the check. Verify the reported defect against the intended result.
+3. **Interface semantics and compatibility**
+   - **Probe**: Check affected consumers, contract tests, and stored formats for relevant return values, errors, ordering, or side effects. Include separately deployed consumers when the boundary is public.
+   - **Arbitration**: Preserve the obligations consumers rely on. Use explicit errors when callers need to distinguish failure states. For an authorized contract change, choose a compatibility path that fits the consumers and release order.
+   - **Invalidate When**: A new or intentionally changed operation specifies only a desired end state, or an existing contract already permits equivalent outcomes. Make repeat requests naturally safe when the outcome remains equivalent and required security and integrity checks still run.
+4. **Business rule ownership and consistency**
+   - **Probe**: Trace relevant write paths and find where rules are repeated, which transitions must be consistent, and what persistence guarantees already enforce them.
+   - **Arbitration**: Keep a flat service or transaction script when it has a clear rule owner. Verify the constraint, atomic write, or isolation guarantee that protects the rule under concurrent writes.
+   - **Invalidate When**: Multiple paths implement the same rule or permit inconsistent lifecycle transitions. Give that rule the smallest useful owner, such as a shared policy, a value object, or an entity. Choose an aggregate when related state must enforce invariants together.
+5. **Remote retry and reconciliation**
+   - **Probe**: Check the provider and SDK contract, existing retry attempts, total deadline, possible side effects, and deduplication scope and lifetime.
+   - **Arbitration**: Retry a transient fault within the deadline when replay is proven safe. Count SDK and proxy retries in that budget and reuse the same operation identity. A provider key protects replays only within its guaranteed scope and lifetime.
+   - **Invalidate When**: A side effect may have occurred and replay safety cannot be established, including when the key expires. Keep the operation outcome unknown and reconcile using a stable reference or an explicit resolution path.
 
 ---
 
@@ -65,16 +63,16 @@ Before selecting an architectural branch, run the **Probe** and verify **Invalid
 - **Guard Clauses & Contracts**: Flatten preconditions with guard clauses where readable; validate untrusted inputs at boundaries and trust typed contracts inside.
 
 ### B. Modularity & Information Hiding
-- **Information Hiding**: Never leak storage layouts, transport mechanics, or internal helper state through accessors.
-- **General-Purpose Interfaces**: Design contracts around the domain concept rather than one caller's quirk.
+- **Information Hiding**: Hide storage and transport mechanics. Expose guarantees about ordering, consistency, or failure when callers need them to use the interface correctly.
+- **General-Purpose Interfaces**: Center the contract on the domain concept and its current uses.
 
 ### C. Evolution & Legacy Care
-- **Smell-Driven Evolution**: Refactor concrete smells (Divergent Change, Shotgun Surgery, Feature Envy) rather than aesthetics.
-- **Seams Over Rewrites**: Parameterize or extract interfaces to test tangled legacy logic before altering behavior.
+- **Smell-Driven Evolution**: Tie structural changes to a concrete maintenance problem or the requested outcome.
+- **Behavior Preservation**: Use focused checks at the normal entry point for the behavior that must survive. An extracted helper test can supplement those checks.
 
 ### D. Architecture, Domain & Resilience
-- **Inward Dependency Rule**: Business policy never imports UI frameworks or DB drivers.
-- **Resilient Remote Calls**: Set explicit deadlines. Retry transient faults only after proving idempotency or durable deduplication; reuse one stable operation key, count SDK retries within total attempts/time, and add circuit breakers only when measured failure/load behavior warrants them.
+- **Inward Dependency Rule**: Keep independent business policy free of UI, transport, and persistence mechanics. A framework-native handler can keep direct I/O when it contains no policy requiring an independent home.
+- **Resilient Remote Calls**: Set an end-to-end deadline. Add isolation or circuit breaking when measured failure or load warrants it and the recovery path is defined.
 
 ---
 
@@ -100,17 +98,14 @@ Instruction-level review for qualifying risks (not an enforced hook); keep routi
 
 ## 4. Deep Knowledge Base (`references/`)
 
-Start with **1–2 narrowly relevant files** from Section 1 (`domain-driven-design.md`, `refactoring-and-code-smells.md`, `distributed-resilience-and-recovery.md`, etc.); never preload `references/`. Treat guides as falsifiable heuristics: codebase evidence and `Invalidate When` conditions override defaults.
+Open one or two files from Section 1 to resolve a specific question. Consult another reference only when a remaining decision needs it. Codebase evidence determines which guidance applies.
 
 ---
 
 ## 5. Output Delivery Format & Checklist
 
-Match the requested format and scale; answer small questions or local fixes directly. For substantial design decisions, cover:
-1. **Repo Probe, Trade-offs & Deferrals**: Decisive inspected evidence, chosen trade-off, and plausible deferred patterns with the observation that would change the choice (no invented thresholds).
-2. **Concrete Result**: Implementation or design advice honoring existing contracts.
-3. **Internal Verification Checks** (report actual checks/limits only; no template transcript):
-   - [ ] Clear responsibility depth without shallow pass-throughs or hidden state?
-   - [ ] Existing behavior protected by seams/tests; boundary inputs validated?
-   - [ ] Domain decoupled from transport/DB; remote deadlines and retry/idempotency safety checked?
-   - [ ] Complexity proportionate to problem tier and project conventions?
+Match the requested format and scale. For substantial design decisions, connect the result to the evidence that selected it and name the observation that would make a plausible alternative worthwhile. Report the checks performed and what remains uncertain.
+
+- [ ] The normal entry point still honors required consumer and stored-data contracts.
+- [ ] Each added abstraction owns a real responsibility, enforced rule, or source of change.
+- [ ] Verification covers the affected behavior and relevant failure branches, including recovery or concurrency where the change introduces those risks.
