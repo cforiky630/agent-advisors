@@ -1,7 +1,6 @@
 # Engineering Reference: Connection Pools & Scaling Patterns
 
-> Usage: Apply only the technical guidance relevant to the current decision. The parent `SKILL.md` controls scope, workflow, priorities and delivery; this reference does not require extra cleanup, architecture layers, tool calls or a separate report. Treat design preferences as defaults with counter-indications, while preserving actual safety/correctness invariants.
-
+> Apply only relevant guidance. The parent `SKILL.md` sets scope and procedure; project contracts and permissions still apply.
 
 ## Purpose
 
@@ -26,24 +25,10 @@ connections = (CPU_cores * 2) + effective_spindle_count
 
 ## 2. The N+1 Query Problem in ORMs
 
-**Root Cause**: Fetching a collection of parent entities, and subsequently executing an individual database query for each child inside an iteration loop.
+Check query counts at a realistic page size. One parent query plus a child lookup per row is N+1.
 
-```typescript
-// VULNERABLE (1 query for orders + N queries for users = N+1 total queries):
-const orders = await orderRepo.find({ limit: 100 });
-for (const order of orders) {
-  order.user = await userRepo.findById(order.userId); // 100 round-trips!
-}
-```
-
-### Production Remedies
-1. **SQL Eager Loading (`JOIN`)**:
-   `SELECT orders.*, users.* FROM orders JOIN users ON orders.user_id = users.id;`
-2. **Two-Step Batch Fetching (`IN` Clause)**:
-   Extract all unique user IDs and fetch in a single batched query:
-   `SELECT * FROM users WHERE id IN (:user_ids);`
-3. **The DataLoader Pattern (GraphQL / Microservices)**:
-   Queue and de-duplicate entity lookups across the current event-loop tick, consolidating individual requests into a single batched fetch.
+- Join a one-to-one relation if it preserves the parent page. For one-to-many, page parents first or batch-load children to avoid letting child rows consume the page limit.
+- Batch distinct keys with existing ORM support or `IN (...)`, retaining all required visibility predicates. Use a request-scoped DataLoader only when independent resolvers need batching.
 
 ---
 
@@ -52,19 +37,18 @@ for (const order of orders) {
 **Architecture**: Primary node handles all writes (`INSERT`, `UPDATE`, `DELETE`); read replicas handle `SELECT` queries asynchronously replicated from the primary.
 
 ### The "Read-Your-Own-Writes" Hazard
-- Asynchronous replication carries latency (typically 5ms–2000ms).
+- Asynchronous replication can lag; measure it under the workload rather than assuming a fixed range.
 - When a user updates their profile or posts a comment and immediately refreshes the page, routing the read to a replica that has not caught up displays stale data (making the user think their write was lost).
 
 ### Production Mitigation Patterns
 1. **Time-Windowed Primary Pinning**:
-   - When a user performs a write mutation, set a session cookie or local cache entry with a timestamp (e.g., `last_write_at`).
-   - For the next 2–5 seconds, route all read requests for that specific user directly to the **Primary** database node.
-   - A fixed window is best-effort: lag can exceed it. Measure lag and use replication-position verification or writer routing when read-your-writes is required.
+   - Route affected reads to the writer for a measured interval after mutation. A fixed interval is best-effort: lag can exceed it. Use position verification or writer routing for strict read-your-writes.
 2. **Replication Position Verification (GTID / LSN)**:
    - Record the Global Transaction ID (GTID) or Log Sequence Number (LSN) upon committing the write on the primary.
    - Wait or assert that the selected read replica has caught up to that LSN before executing read queries.
-3. **Explicit Writer Routing for Invariant Checks**:
-   - Critical authorization, quota checks, or idempotency queries must always be routed to the Primary, never to read replicas.
+3. **Authoritative State for Invariant Checks**:
+   - Do not use a potentially stale replica for revocation-sensitive authorization or decisions that must see current state. Default to the writer unless a verified mechanism supplies the required consistency. Read-your-writes alone does not prove visibility of another actor's revocation.
+   - Quota consumption and idempotency claims need atomic enforcement at their authoritative write boundary. A preceding primary read does not make a check-then-write sequence atomic.
 
 ---
 
@@ -72,5 +56,5 @@ for (const order of orders) {
 
 - **External transaction multiplexers (PgBouncer / RDS Proxy / Supavisor)**: The HikariCP heuristic applies to **active physical database backend connections**, not logical client pools sitting ahead of a transaction-mode pooler; size client queues separately while keeping backend connections bounded.
 - **High-wait FDW or remote I/O workloads**: When backend sessions spend wall-clock time blocked on remote Foreign Data Wrappers rather than local CPU/storage, size active concurrency with Little's Law ($L = \lambda W$) and isolate slow workloads into a dedicated pool.
-- **Lag exceeding fixed primary-pinning windows**: A 2–5 second pinning window is best-effort; if replica lag exceeds the window or strict read-your-writes is an invariant, require LSN/GTID verification or writer routing.
+- **Strict read-your-writes**: A fixed pinning window does not prove visibility; require LSN/GTID verification or writer routing.
 - **Small bounded parent collections**: Do not replace simple, already-fast 1-to-1 queries with a complex DataLoader abstraction when a single SQL `JOIN` or `IN (...)` batch suffices.

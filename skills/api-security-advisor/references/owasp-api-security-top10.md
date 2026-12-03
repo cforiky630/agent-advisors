@@ -1,7 +1,6 @@
 # Engineering Reference: OWASP API Security Top 10
 
-> Usage: Apply only the technical guidance relevant to the current decision. The parent `SKILL.md` controls scope, workflow, priorities and delivery; this reference does not require extra cleanup, architecture layers, tool calls or a separate report. Treat design preferences as defaults with counter-indications, while preserving actual safety/correctness invariants.
-
+> Apply only relevant guidance. The parent `SKILL.md` sets scope and procedure; project contracts and permissions still apply.
 
 ## Purpose
 
@@ -14,7 +13,7 @@ This reference provides actionable, production-grade engineering heuristics base
 **Root Cause**: Exposing object identifiers in URLs or request payloads without asserting that the authenticated subject owns or is explicitly authorized to access the object.
 
 ### Production Directives
-- **Assert Tenant/User Context in Every Query**: Never rely solely on an entity ID passed by the client. Bind queries to the caller's verified identity token:
+- **Enforce Verified Caller Policy on Protected Access**: Never rely on a client-supplied entity ID alone. Reuse effective database RLS or scope queries to the verified caller. This example assumes no RLS:
   ```sql
   -- VULNERABLE:
   SELECT * FROM orders WHERE id = :order_id;
@@ -22,7 +21,7 @@ This reference provides actionable, production-grade engineering heuristics base
   -- DEFENSIVE:
   SELECT * FROM orders WHERE id = :order_id AND tenant_id = :authenticated_tenant_id;
   ```
-- **Compound Keys & Policy Enforcement**: In microservices or ORMs, perform row-level filtering in the repository layer or run an explicit policy assertion (`policy.can(user, 'read', order)`) before exposing the resource.
+- **Policy Must Run Before Exposure or Mutation**: Verify that RLS gets the correct identity and the application role cannot bypass it. If an application must load an object to evaluate a policy, keep it inside that trusted policy boundary until access is allowed. Scope lists, counts, and page selection before pagination; filtering only the returned page is insufficient.
 - **Public Identifier Choice**: Enforce resource authorization regardless of ID format. For enumeration-sensitive resources, consider opaque public IDs while checking metadata exposure, existing API contracts and measured index costs. Retain a non-sensitive established sequential-ID contract when migration adds no concrete protection; UUIDv7/KSUID are public identifiers, not bearer secrets.
 - **Fail Closed on Missing Subject**: If the caller's identity context cannot be established, abort with HTTP 401/403 before executing data access routines.
 - **When This Default Fails (Counter-Indications)**:

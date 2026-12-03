@@ -1,7 +1,6 @@
 # Engineering Reference: Query Optimization & B-Tree Indexing
 
-> Usage: Apply only the technical guidance relevant to the current decision. The parent `SKILL.md` controls scope, workflow, priorities and delivery; this reference does not require extra cleanup, architecture layers, tool calls or a separate report. Treat design preferences as defaults with counter-indications, while preserving actual safety/correctness invariants.
-
+> Apply only relevant guidance. The parent `SKILL.md` sets scope and procedure; project contracts and permissions still apply.
 
 ## Purpose
 
@@ -70,25 +69,85 @@ A composite index on `(col_a, col_b, col_c)` creates a single sorted B-Tree orde
 
 ## 4. Keyset Seek Pagination (Eliminating Deep `OFFSET`)
 
-**Problem**: `LIMIT 20 OFFSET 500000` forces the database to read 500,020 rows, discard 500,000, and return 20. Latency grows linearly with page depth.
+Preserve the existing visibility predicates, sort direction, NULL placement, and
+cursor contract before changing the access path. Examples below use tenant-scoped
+`articles` and `id` unique within each tenant; `:tenant_id` comes from the verified
+caller, not the cursor. Keep all additional visibility filters on every page,
+and reject a cursor from a different filter/sort scope.
 
-### Production Keyset Seek Pattern
-Record the last evaluated sort cursor and primary key from the previous page:
+### Keyset with a non-null sort key
+
+The first page uses the same filter and order without the seek condition. For the
+next page, use both sort values from the final row returned. This query assumes
+`created_at NOT NULL`:
+
 ```sql
--- VULNERABLE (Degrades linearly as offset increases):
-SELECT id, title, created_at FROM articles
+-- pagination-example: keyset-nonnull
+SELECT id, title, created_at
+FROM articles
+WHERE tenant_id = :tenant_id
+  AND (created_at < :cursor_created_at
+       OR (created_at = :cursor_created_at AND id < :cursor_id))
 ORDER BY created_at DESC, id DESC
-LIMIT 20 OFFSET 100000;
-
--- KEYSET (avoids discarding all preceding pages with a supporting index):
-SELECT id, title, created_at FROM articles
-WHERE (created_at < :last_seen_created_at)
-   OR (created_at = :last_seen_created_at AND id < :last_seen_id)
-ORDER BY created_at DESC, id DESC
-LIMIT 20;
+LIMIT :page_size;
 ```
-Use a supporting composite index such as `(created_at DESC, id DESC)`. A B-Tree seek plus a page fetch is roughly O(log N + page_size) under favorable plans, not guaranteed O(1). Filters, visibility checks and storage I/O can add work.
+
+Consider an index on `(tenant_id, created_at DESC, id DESC)` and check the plan.
+A B-Tree seek plus a page fetch is roughly O(log N + page_size) under favorable
+plans, not guaranteed O(1). A cursor avoids offset scanning, not changes from
+concurrent inserts, deletes, or edits to sort keys. If callers need a stable
+snapshot across page requests, design that guarantee explicitly.
+
+### Nullable sort key: preserve the existing NULL order
+
+If the contract is descending timestamps with NULLs last, use an explicit NULL
+rank (or the engine's equivalent) and seek through the NULL group by ID.
+Use the same order on the first page. A cursor with a NULL timestamp is not a
+missing cursor. Match the index to the chosen expression and engine; do not
+assume the simple non-null index handles this order without a sort.
+
+```sql
+-- pagination-example: keyset-null-last
+SELECT id, title, created_at
+FROM articles
+WHERE tenant_id = :tenant_id
+  AND (
+    (:cursor_created_at IS NOT NULL AND
+      (created_at IS NULL OR created_at < :cursor_created_at OR
+        (created_at = :cursor_created_at AND id < :cursor_id)))
+    OR (:cursor_created_at IS NULL AND created_at IS NULL AND id < :cursor_id)
+  )
+ORDER BY CASE WHEN created_at IS NULL THEN 1 ELSE 0 END,
+         created_at DESC, id DESC
+LIMIT :page_size;
+```
+
+### Offset fallback with deferred row fetch
+
+If numbered jumps are required or bounded offset meets the measured target,
+keep offset. If row fetch cost matters, try deferring it: apply all visibility
+filters **before** LIMIT, order by the same unique tuple inside and outside the
+page selection, and join back on the full key. This example preserves NULLs last:
+
+```sql
+-- pagination-example: deferred-offset-null-last
+SELECT a.id, a.title, a.created_at
+FROM (
+  SELECT tenant_id, id, created_at
+  FROM articles
+  WHERE tenant_id = :tenant_id
+  ORDER BY CASE WHEN created_at IS NULL THEN 1 ELSE 0 END,
+           created_at DESC, id DESC
+  LIMIT :page_size OFFSET :offset
+) AS page
+JOIN articles AS a ON a.tenant_id = page.tenant_id AND a.id = page.id
+ORDER BY CASE WHEN page.created_at IS NULL THEN 1 ELSE 0 END,
+         page.created_at DESC, page.id DESC;
+```
+
+Compare the engine plan and verify ordered result equivalence on matching tenants,
+duplicate timestamps and NULLs before claiming the optimization works.
 
 ## When This Default Fails (Counter-Indications)
-- **Bounded Workloads Meeting the Latency Budget or Mandatory Random Page Jumps**: Back-office admin tables that require jumping directly to "Page 42" cannot use pure keyset cursors alone. For those cases, cap maximum offset depth (e.g., `OFFSET <= 5000`) and use a **Deferred Join** (`SELECT a.* FROM articles a JOIN (SELECT id FROM articles ORDER BY created_at DESC LIMIT 20 OFFSET 1000) idx USING (id)`) so the offset scan touches only the narrow covering index.
+- **Bounded workload or required random page jumps**: Keep offset pagination if it satisfies the contract and measured target. Only add a deferred join if it helps; verify ordered results against the original.
 - **Random `UUIDv4` Clustered Keys**: In InnoDB or clustered B-Tree tables, using random `UUIDv4` as the tie-breaker primary key causes random page splits on `INSERT`; prefer time-ordered `UUIDv7` / `KSUID` or `BIGINT` identity keys.

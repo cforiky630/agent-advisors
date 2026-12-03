@@ -1,6 +1,6 @@
 # Contributing to Agent Advisors
 
-Thank you for your interest in contributing to **Agent Advisors**! 
+Thank you for your interest in contributing to **Agent Advisors**!
 
 This project aims to replace shallow, unarbitrated prompt clutter with **cohesive, deep-module AI agent advisors**. To maintain the highest architectural and engineering quality, all advisors must adhere to our strict design standards.
 
@@ -20,8 +20,8 @@ Before submitting a Pull Request for a new Advisor (e.g., an API standards advis
 - An Advisor must state what it does **not** own: project conventions, adjacent review/test/debug skills, and explicit user instructions take precedence.
 
 ### 3. Three-Level Progressive Disclosure
-- **Level 1 (Metadata)**: Frontmatter `description` must be pushy and intent-rich (~60–90 words / ~90–140 tokens, strictly <= 1200 chars) to prevent undertriggering.
-- **Level 2 (`SKILL.md`)**: The root file must remain compact (**under 150 lines**). Provide operating boundaries, decision matrices, arbitration principles, nano-rulesets, and a delivery checklist.
+- **Level 1 (Metadata)**: Describe the tasks that should select the skill and its exclusions. Keep the description within the validator’s estimated 140-token budget.
+- **Level 2 (`SKILL.md`)**: The root file must remain compact (**under 150 lines**). Provide a scenario map, arbitration principles, concise operating boundaries, and task-scaled delivery guidance.
 - **Level 3 (`references/`)**: Put distilled source summaries, pattern catalogs, and cheat-sheets into a private `references/` subfolder. They must be technical notes subordinate to the entrypoint, without an independent workflow or mandatory output contract. They must be your own condensation rather than reproductions, and the agent starts with one or two narrowly relevant files, expanding only to resolve a concrete question.
 
 ### Source Use and Task Focus
@@ -29,7 +29,7 @@ Before submitting a Pull Request for a new Advisor (e.g., an API standards advis
 The primary quality criterion is better domain decisions and completed user tasks with proportionate effort. Keep stable engineering principles and pinned standards usable. Verify editions when differences materially affect safety, compatibility or a requested conformance claim; ordinary advisor use does not require searching for the newest publication. Source metadata supports reasoning rather than becoming a separate compliance workflow. Do not invent trade-offs, numeric thresholds, benchmarks or mandatory reports to fill a template.
 
 ### 4. Canonical English Execution
-- Machine-executable `SKILL.md` files must be written in **precise, idiomatic English**. English ensures optimal parameter activation across major LLM foundation models (Claude, GPT, Gemini) and minimizes token consumption.
+- Write canonical `SKILL.md` files in precise English so the project can maintain one version of each rule.
 
 ---
 
@@ -49,7 +49,7 @@ skills/<advisor-name>/
 Every `SKILL.md` must follow this standard format:
 1. **YAML Frontmatter**: `name`, `description` (including an explicit `Do not trigger for...` anti-trigger boundary), `license: MIT`.
 2. **Introduction & Operating Boundaries**: Defines scope across **Static Facade Mode** and **Runtime Checkpoint Mode** (`CP-1`/`CP-2`/`CP-3`; see [`docs/CHECKPOINT_PROTOCOL.md`](docs/CHECKPOINT_PROTOCOL.md)), plus what it defers to (project conventions, adjacent skills, explicit user instructions). Place concise Quick Use instructions and the scenario matrix before detailed operating rules. Keep the scope/cooperation rules and minimum checkpoint procedure self-contained later in the entrypoint.
-3. **1. Scenario Decision Matrix**: Unified table mapping scenarios to primary standards, architectural focus, and on-demand `references/<file>.md` targets.
+3. **1. Scenario Decision Matrix**: A compact map from engineering decisions to on-demand `references/<file>.md` targets.
 4. **2. Engineering Trade-offs & Rationales**: Evidence-gated rules where each trade-off specifies **`Probe`** (codebase evidence to inspect first), **`Arbitration`** (default choice and causal rationale), and **`Invalidate When`** (observable conditions selecting a named alternative). Review a paired scenario for each branch; an unrelated warning or a restatement of the default is insufficient.
 5. **3. Condensed Nano Rulesets**: Actionable principles grouped under `### A.` to `### D.`.
 6. **4. Deep Knowledge Base (`references/`)**: Starts with 1–2 relevant files and permits focused expansion; repository evidence outranks book defaults.
@@ -74,7 +74,7 @@ Every `SKILL.md` must follow this standard format:
    - It triggers on realistic user prompts without undertriggering.
    - It produces balanced, rationale-backed architectural decisions.
    - It reads `references/` only when deep pattern implementations are needed.
-6. **Run the structural validator and tests**:
+6. **Run the structural validator and tests** (use Node.js 24 for the in-memory SQL examples):
    ```bash
    npm ci --ignore-scripts
    node scripts/validate_skills.mjs

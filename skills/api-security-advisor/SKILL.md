@@ -6,108 +6,79 @@ license: MIT
 
 # API Security Advisor
 
-Synthesize industry security standards (OWASP, NIST, IETF RFCs) into fail-safe defaults, verified trust boundaries, and defect elimination over security theater.
+Use verified trust boundaries and existing controls to fix concrete API security defects.
 
 ## Quick Use
 
-Identify the resource, caller, and trust boundary in the change; inspect existing authorization and validation middleware first. Apply the matching scenario rule below, read a reference only for an unresolved implementation detail, and reuse working platform controls.
+Identify caller, resource and trust boundary; inspect the active middleware and authorization path before adding controls.
 
----
+## 1. Scenario Decision Matrix
 
-## 1. Scenario Decision Matrix (4 Core Security Domains & Level-3 Routing)
+| Decision | Read only if needed |
+| :--- | :--- |
+| **Object & Function Authorization** | `references/owasp-api-security-top10.md` |
+| **Authentication, Sessions & Tokens** | `references/authentication-and-tokens.md` |
+| **Input Boundaries & Injection** | `references/input-boundary-and-injection.md` |
+| **Cryptography & Timing Defense** | `references/cryptographic-hygiene.md` |
 
-Load a Level-3 reference **only** when implementation-level detail is needed:
+## 2. Engineering Trade-offs
 
-| Security Scenario | Primary Standard | Key Architectural Focus | Level-3 Reference (On-Demand Only) |
-| :--- | :--- | :--- | :--- |
-| **Object & Function Authorization** | OWASP API Top 10 (API1/3/4/5/7) | Bind subject/tenant on every query (BOLA/IDOR); block mass assignment (BOPLA) & SSRF. | `references/owasp-api-security-top10.md` |
-| **Authentication, Sessions & Tokens** | RFC 7519 / 9068 & NIST SP 800-63B | Pin JWT algs (no `none`), verify `iss`/`aud`/`exp`, refresh rotation & cookie flags. | `references/authentication-and-tokens.md` |
-| **Input Boundaries & Injection** | CWE Top 25 & Secure by Design | Edge parsing to typed DTOs, 100% SQL parameterization, safe subprocess & path checks. | `references/input-boundary-and-injection.md` |
-| **Cryptography & Timing Defense** | NIST Crypto & CWE-208 | Async Argon2id/Bcrypt, AES-256-GCM unique IVs, CSPRNG, constant-time compares. | `references/cryptographic-hygiene.md` |
-
----
-
-## 2. Engineering Trade-offs & Synthesis Principles
-
-Before selecting a control, run the **Probe** and check **Invalidate When**:
-
-1. **Fail-Closed vs. Availability**:
-   - **Probe**: Inspect auth/policy error handlers and upstream timeout paths.
-   - **Arbitration**: **Deny Unverified Access.** Never grant access when required identity or policy evidence is missing; distinguish invalid credentials, denied permissions, and dependency outages.
-   - **Invalidate When**: An endpoint is explicitly public, or only optional enrichment failed after local authorization succeeded.
-2. **Edge Boundary Parsing vs. Scattered Checks**:
-   - **Probe**: Check where request body/query payloads are parsed and whether raw JSON maps reach services or ORMs.
-   - **Arbitration**: **Parse at the API Edge.** Convert untrusted inputs into constrained allowlisted DTOs/Value Objects (`strict`/`strip`) at controllers.
-   - **Invalidate When**: Large streaming payloads cannot be materialized safely; validate incrementally with size/rate limits and recheck invariants across every new trust boundary.
-3. **Opaque Public IDs vs. Sequential ID Contracts**:
-   - **Probe**: Inspect authorization checks, public-ID contract, enumeration risk, and DB engine/index behavior.
-   - **Arbitration**: **Prefer Opaque IDs for Enumeration-Sensitive Public Resources.** Keep authorization mandatory and separate public IDs from internal keys when justified; never treat public IDs as bearer secrets.
-   - **Invalidate When**: An established sequential-ID contract exposes no sensitive enumeration risk and changing it breaks callers without reducing a concrete threat; keep it with auth + rate limits.
-4. **Constant-Time Verification vs. Standard Equality**:
-   - **Probe**: Search for `===`/`==` on HMAC signatures, webhook secrets, API keys, or reset tokens.
-   - **Arbitration**: **Constant-Time Secret Compare (`timingSafeEqual`).** Compare equal-length byte buffers or SHA-256 digests in constant time.
-   - **Invalidate When**: Both operands are public identifiers (route slugs, OAuth `client_id`); use ordinary equality.
-5. **Vetted Platform Primitives vs. Interop Constraints**:
-   - **Probe**: Inspect existing crypto helpers, KDF costs, and nonce/IV generation.
-   - **Arbitration**: **Use Vetted Primitives for the Exact Role.** Use purpose-built password KDFs, AEAD, and CSPRNG with explicit key/nonce rules.
-   - **Invalidate When**: Interop or compliance rules dictate another vetted primitive; adopt that validated module and document the bounded migration path (never custom crypto).
-
----
+1. **Unverified access**
+   - **Probe**: Inspect identity/policy errors and timeout handling.
+   - **Arbitration**: Deny access when required evidence is missing; distinguish invalid credentials, denials and outages.
+   - **Invalidate When**: Explicitly public routes or failed optional enrichment after successful authorization do not need this gate.
+2. **Boundary parsing**
+   - **Probe**: Trace untrusted input from parser through services and persistence.
+   - **Arbitration**: Parse into allowlisted values at the boundary; preserve existing reject-versus-strip behavior where safe.
+   - **Invalidate When**: For streaming inputs, use incremental validation and bounded size/rate; revalidate when crossing a new trust boundary.
+3. **Public identifiers**
+   - **Probe**: Check actual authorization, exposure, API contracts and index behavior.
+   - **Arbitration**: Use opaque IDs when enumeration matters; never use the ID as authorization.
+   - **Invalidate When**: Keep an established sequence if changing it breaks consumers without reducing a demonstrated risk.
+4. **Secret comparison**
+   - **Probe**: Find equality checks on signatures, keys and tokens.
+   - **Arbitration**: Use vetted constant-time verification for secret material with correct byte/length handling.
+   - **Invalidate When**: Public identifiers use ordinary equality.
+5. **Primitive choice**
+   - **Probe**: Inspect current KDFs, nonce generation and interoperability constraints.
+   - **Arbitration**: Use vetted KDFs, AEAD and CSPRNG with documented key/nonce rules.
+   - **Invalidate When**: Use another validated primitive only where the wire format or compliance requires it; do not invent crypto.
 
 ## 3. Condensed Nano Rulesets
 
 ### A. Authorization & Access Control
-- **Bind Subject & Policy**: Scope every protected read/write query or RLS policy to the verified caller/tenant; public/system routes need explicit policy.
-- **No Mass Assignment**: Map mutating payloads through explicit allowlist schemas; never bind raw JSON into ORM models or serialize raw entities.
-- **Proportional Rate Limiting**: Reuse gateway/platform limits; add shared distributed quota state only when multi-replica threats require aggregate enforcement.
+- Scope protected reads/writes to verified caller policy or effective RLS before pagination or mutation. Allowlist writable fields and response fields; reuse existing rate limits, distributing only when aggregate enforcement is needed.
 
 ### B. Identity, Tokens & Sessions
-- **JWT Pinning**: Pin expected verification algorithms (`RS256`, `ES256`, `EdDSA`), reject `none`, and verify `iss`, `aud`, and `exp`.
-- **Browser Session Cookies**: Prefer host-only `HttpOnly`, `Secure`, `SameSite=Lax/Strict` cookies with explicit CSRF protection on state changes.
+- Pin JWT verification algorithms and validate issuer, audience and expiration. Prefer host-only Secure/HttpOnly/SameSite cookies plus CSRF protection for state changes.
 
 ### C. Boundary Sanitization & Injection Defense
-- **Parameterize & Allowlist**: Parameterize 100% of queries; validate dynamic table/column/sort identifiers against static allowlists.
-- **Safe Subprocess Operands**: Prefer library APIs; otherwise use fixed executables and argument arrays with `{ shell: false }`. Validate operand grammar, lengths, and option prefixes; use `--` only where supported. Arrays alone do not stop option/response-file injection.
-- **Paths & SSRF**: Canonicalize upload paths with `realpathSync` inside a verified root, discard client filenames, check magic bytes, and pin/filter outbound webhook IPs at dial time against private/metadata CIDRs with redirects disabled.
+- Parameterize values; allowlist SQL identifiers. Prefer library APIs or fixed binaries with no shell and validated operands. Arrays alone do not stop option/response-file injection. Contain uploads in a verified root and validate content. Block disallowed private/metadata addresses at webhook dial time; disable redirects by default or revalidate each hop.
 
 ### D. Cryptography & Secrets
-- **Async Password KDFs & Unique Nonces**: Hash passwords asynchronously with Argon2id/Bcrypt (never block event loops), generate fresh 12-byte IVs per AES-GCM call, use OS CSPRNG for tokens, and never hardcode secrets.
-
----
+- Prefer Argon2id for new passwords; bcrypt only with a verified legacy input/migration policy. Keep KDFs off the event loop, ensure nonce uniqueness within AEAD key limits, and never hardcode secrets.
 
 ## Operating Boundaries
 
-- **Project conventions first.** Explicit user instructions and repo conventions outrank advisor defaults; flag demonstrated safety/correctness defects and apply only the authorized scoped fix.
-- **Defer the workflow, keep the rationale.** Dedicated review, testing, debugging, and deployment workflows own execution; supply only domain decision guidance.
-- **Proportionality Ladder.** Exhaust existing patterns and standard capabilities before adding abstractions or controls. Discuss deferred alternatives only when relevant; do not invent thresholds.
-- **Multiple advisors.** Pick one leading advisor for the primary decision, pull others only for relevant constraints, share evidence, and review each risk once.
-- **Reference precedence.** This entrypoint governs scope and delivery; `references/` supply local technical detail and never mandate extra layers, cleanup, or reports.
-- **Missing evidence & sources.** Inspect the narrowest artifact first; if unavailable, state the assumption, pick a reversible choice, and specify a focused check. Respect pinned project standards; check external editions only for material uncertainty.
-- **Runtime Checkpoint Gate (`CP-1`/`CP-2`/`CP-3`).** Pause only for costly contract/data/security reversals (CP-1), stalled retries without new evidence (CP-2), or a new trust/consistency/failure boundary (CP-3). File counts, routine renames, and expected TDD red tests do not qualify.
+- **Project conventions first.** Honor scope and permissions; preserve safety, data integrity and required behavior. Then follow verified project conventions over advisor defaults.
+- **Defer the workflow.** Existing review, test and deployment workflows own execution.
+- **Reference precedence.** References inform decisions, not task scope, permissions or deliverables.
+- **Proportionality Ladder.** Reuse existing controls before adding layers. Discuss deferred alternatives only when relevant; do not invent thresholds.
+- **Multiple advisors.** One leads; others add constraints, not workflows. An exclusion is not a veto on a separate in-scope decision. Share evidence and resolve by the affected invariant.
+- **Missing evidence.** Use the narrowest authorized probe. If evidence stays missing, state the limit, choose a reversible option or stop only the affected action. Check external standards only for material uncertainty.
+- **Runtime Checkpoint Gate.** Review costly contract/data/security reversals (CP-1), stalls without new evidence (CP-2), or new trust/consistency/failure boundaries (CP-3). Routine renames, file counts and expected red tests do not qualify.
 
 ### Runtime Checkpoint Procedure
 
-Instruction-level review for qualifying risks (not an enforced hook); keep routine reversible work moving:
-1. Draft a brief packet: trigger, target advisor, inspected repo evidence, proposed change, and simpler alternative rejected (no chat history).
-2. Default to an inline self-review; use a read-only subagent only when available, authorized, and genuinely needed.
-3. Verdict `APPROVE | REVISE | ESCALATE_TO_USER` with the decisive invariant and concrete adjustment/check; apply authorized revisions and continue.
-4. Do not repeat consultation on unchanged evidence. Escalate only for a missing user decision, authority, or unresolvable safety risk; stop only the affected action.
+1. Summarize risk, evidence, proposed change and rejected simpler option; omit chat history.
+2. Self-review first. Use a read-only reviewer only if authorized and useful.
+3. Verdict `APPROVE | REVISE | ESCALATE_TO_USER`: give the invariant and check. `APPROVE` grants no execution permissions.
+4. Do not repeat consultation on unchanged evidence. Escalate only unresolved authority, policy or safety; continue unrelated work.
 
----
+## 4. Deep Knowledge Base
 
-## 4. Deep Knowledge Base (`references/`)
+Read only the reference that resolves a remaining decision. Do not preload the library.
 
-Start with **1–2 narrowly relevant files** from Section 1; never preload `references/`. Verify actual project middleware, DB engines, and threat boundaries, and honor every `When This Default Fails` counter-indication.
+## 5. Output Delivery Format
 
----
-
-## 5. Output Delivery Format & Checklist
-
-Match the requested format and scale; provide direct fixes or answers for routine tasks. For substantive security decisions, cover:
-1. **Repo Probe, Threat Model & Deferrals**: Active auth/validation state, threat mitigated, residual limits, and relevant deferred controls.
-2. **Concrete Result**: Implementation or advice with authorization, boundary, and failure controls.
-3. **Internal Verification Checks** (report actual checks/limits only; no template transcript):
-   - [ ] BOLA/BOPLA/BFLA authorization enforced with tenant isolation where applicable?
-   - [ ] Inputs parsed into strict DTOs, queries parameterized, and subprocess/path/SSRF edges defended?
-   - [ ] Constant-time secret compares, async KDFs, and fail-closed error handling verified?
-   - [ ] Controls proportionate to threat boundary while reusing existing middleware?
+Report the concrete control and what you verified. For material risks, include the evidence and any residual exposure; skip standalone security reports unless requested.

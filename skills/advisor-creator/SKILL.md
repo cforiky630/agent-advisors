@@ -30,7 +30,7 @@ Apply only the affected steps for a focused edit; use the full pipeline for new 
 - Resolve ambiguity via decision status (`Accepted` beats stale notes), project applicability, and repo evidence first. Ask only for missing user policy decisions while continuing independent work.
 
 ### Step 2: Unified Scenario & Level-3 Routing Matrix
-- Build Section 1 as one table mapping each scenario directly to its standard, architectural focus, and on-demand `references/<file>.md` target (`| Scenario | Primary Standard | Key Focus | Level-3 Reference (On-Demand Only) |`), avoiding duplicate routing lists.
+- Build one compact scenario-to-reference map (`| Decision | Read only if needed |`); keep standards and rationale in the relevant reference/provenance rather than repeating them in the route.
 
 ### Step 3: Evidence-Gated Arbitration (`Probe` + `Invalidate When`)
 For each genuine design trade-off in Section 2 (do not manufacture conflicts to fill a quota; keep safety invariants as nano rules):
@@ -45,7 +45,7 @@ For each genuine design trade-off in Section 2 (do not manufacture conflicts to 
 ### Step 5: Progressive Disclosure Packaging & Optional Scorecard
 Resolve [`references/advisor-template.md`](references/advisor-template.md) relative to this installed skill directory, not the shell CWD. Write `skills/<advisor-name>/` only when that is the target location; fall back to a verified project template if bundled assets are absent:
 - **`SKILL.md`**: Strictly **$\le 150$ lines**, canonical English, concise body (avoid restating the same rule across Quick Use, Section 2, and Section 3), linking every file in `references/`.
-- **`references/*.md`**: Organize **by scenario (~80–150 lines each)** rather than raw book-by-book dumps; include an explicit `## When This Default Fails (Counter-Indications)` section and avoid `"This repository follows..."` or `"Hard rules"` dogma. Store bibliographic attribution in the target project's existing location (`docs/provenance/` here).
+- **`references/*.md`**: Organize **by scenario and only as long as the decision requires** rather than raw book-by-book dumps; include an explicit `## When This Default Fails (Counter-Indications)` section and avoid `"This repository follows..."` or `"Hard rules"` dogma. Store bibliographic attribution in the target project's existing location (`docs/provenance/` here).
 - **Optional Compilation Scorecard** (only when requested or helpful for adoption):
   1. **Per-Turn Context Tax**: Raw rule tokens vs. Level-1 description tokens (% saved).
   2. **Contradictions Resolved**: Conflicting rules/ADRs and selecting evidence for each branch.
@@ -55,21 +55,20 @@ Resolve [`references/advisor-template.md`](references/advisor-template.md) relat
 
 ## Operating Boundaries
 
-- **Project conventions first.** Explicit user instructions and repo conventions outrank advisor defaults; flag demonstrated safety/correctness defects and apply only the authorized scoped fix.
-- **Defer the workflow, keep the rationale.** Dedicated review, testing, debugging, and deployment workflows own execution; supply only domain decision guidance.
-- **Proportionality Ladder.** Exhaust existing patterns and standard capabilities before adding abstractions or controls. Discuss deferred alternatives only when relevant; do not invent thresholds.
-- **Multiple advisors.** Pick one leading advisor for the primary decision, pull others only for relevant constraints, share evidence, and review each risk once.
-- **Reference precedence.** This entrypoint governs scope and delivery; `references/` supply local technical detail and never mandate extra layers, cleanup, or reports.
-- **Missing evidence & sources.** Inspect the narrowest artifact first; if unavailable, state the assumption, pick a reversible choice, and specify a focused check. Respect pinned project standards; check external editions only for material uncertainty.
-- **Runtime Checkpoint Gate (`CP-1`/`CP-2`/`CP-3`).** Pause only for costly contract/data/security reversals (CP-1), stalled retries without new evidence (CP-2), or a new trust/consistency/failure boundary (CP-3). File counts, routine renames, and expected TDD red tests do not qualify.
+- **Project conventions first.** Honor scope and permissions; preserve safety, data integrity and required behavior. Then follow verified project conventions over advisor defaults.
+- **Defer the workflow.** Existing review, test and deployment workflows own execution.
+- **Reference precedence.** References inform decisions, not task scope, permissions or deliverables.
+- **Proportionality Ladder.** Reuse existing controls before adding layers. Discuss deferred alternatives only when relevant; do not invent thresholds.
+- **Multiple advisors.** One leads; others add constraints, not workflows. An exclusion is not a veto on a separate in-scope decision. Share evidence and resolve by the affected invariant.
+- **Missing evidence.** Use the narrowest authorized probe. If evidence stays missing, state the limit, choose a reversible option or stop only the affected action. Check external standards only for material uncertainty.
+- **Runtime Checkpoint Gate.** Review costly contract/data/security reversals (CP-1), stalls without new evidence (CP-2), or new trust/consistency/failure boundaries (CP-3). Routine renames, file counts and expected red tests do not qualify.
 
 ### Runtime Checkpoint Procedure
 
-Instruction-level review for qualifying risks (not an enforced hook); keep routine reversible work moving:
-1. Draft a brief packet: trigger, target advisor, inspected repo evidence, proposed change, and simpler alternative rejected (no chat history).
-2. Default to an inline self-review; use a read-only subagent only when available, authorized, and genuinely needed.
-3. Verdict `APPROVE | REVISE | ESCALATE_TO_USER` with the decisive invariant and concrete adjustment/check; apply authorized revisions and continue.
-4. Do not repeat consultation on unchanged evidence. Escalate only for a missing user decision, authority, or unresolvable safety risk; stop only the affected action.
+1. Summarize risk, evidence, proposed change and rejected simpler option; omit chat history.
+2. Self-review first. Use a read-only reviewer only if authorized and useful.
+3. Verdict `APPROVE | REVISE | ESCALATE_TO_USER`: give the invariant and check. `APPROVE` grants no execution permissions.
+4. Do not repeat consultation on unchanged evidence. Escalate only unresolved authority, policy or safety; continue unrelated work.
 
 ---
 

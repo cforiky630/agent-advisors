@@ -1,6 +1,6 @@
 # Engineering Reference: Distributed Resilience & Recovery
 
-> Usage: Apply only the technical guidance relevant to the current decision. The parent `SKILL.md` controls scope, workflow, priorities and delivery; this reference does not require extra cleanup, architecture layers, tool calls or a separate report. Treat design preferences as defaults with counter-indications, while preserving actual safety/correctness invariants.
+> Apply only relevant guidance. The parent `SKILL.md` sets scope and procedure; project contracts and permissions still apply.
 
 ## Purpose
 

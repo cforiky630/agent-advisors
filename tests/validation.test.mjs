@@ -58,3 +58,23 @@ test("fallback preserves execution authorization and subprocess operand boundari
   assert.match(fallback, /only when execution is authorized/);
   assert.match(fallback, /Arrays alone do not stop option\/response-file injection/);
 });
+
+test("shared conflict and permission rules agree across skills, creator template and fallback", () => {
+  const tokens = /^(?:- \*\*(?:Project conventions first|Multiple advisors)\.\*\*|3\. Verdict)/m;
+  const entries = [
+    "skills/advisor-creator/SKILL.md",
+    "skills/api-security-advisor/SKILL.md",
+    "skills/data-storage-advisor/SKILL.md",
+    "skills/software-design-advisor/SKILL.md",
+    "skills/advisor-creator/references/advisor-template.md",
+  ];
+  const rules = (body) => body.split(/\r?\n/).filter((line) => tokens.test(line));
+  const canonical = rules(readFileSync(join(ROOT, entries[0]), "utf8"));
+  assert.equal(canonical.length, 3);
+  for (const entry of entries.slice(1)) {
+    assert.deepEqual(rules(readFileSync(join(ROOT, entry), "utf8")), canonical, entry);
+  }
+  assert.match(canonical.join("\n"), /An exclusion is not a veto on a separate in-scope decision/);
+  assert.match(canonical.join("\n"), /grants no execution permissions/);
+  assert.deepEqual(rules(compileAgentsMarkdown({ includeMeta: true })), canonical);
+});

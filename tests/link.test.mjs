@@ -468,9 +468,9 @@ test("standalone domains and creator keep local resources and cooperation rules 
     rmSync(skillsDir, { recursive: true, force: true });
     const text = readFileSync(join(installed, name, "SKILL.md"), "utf8");
     assert.match(text, /Runtime Checkpoint Procedure/);
-    assert.match(text, /packet: trigger, target advisor, inspected repo evidence/);
-    assert.match(text, /Default to an inline self-review/);
-    assert.match(text, /Escalate only for a missing user decision, authority/);
+    assert.match(text, /Summarize risk, evidence, proposed change and rejected simpler option/);
+    assert.match(text, /Self-review first\. Use a read-only reviewer only if authorized and useful/);
+    assert.match(text, /Escalate only unresolved authority, policy or safety/);
     for (const entry of listRepoSkills(installed, { includeMeta: true })) {
       const record = readSkill(entry.skillDir);
       assert.deepEqual(record.missingReferences, []);

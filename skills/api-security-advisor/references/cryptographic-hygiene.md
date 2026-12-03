@@ -1,7 +1,6 @@
 # Engineering Reference: Cryptographic Hygiene & Secret Safety
 
-> Usage: Apply only the technical guidance relevant to the current decision. The parent `SKILL.md` controls scope, workflow, priorities and delivery; this reference does not require extra cleanup, architecture layers, tool calls or a separate report. Treat design preferences as defaults with counter-indications, while preserving actual safety/correctness invariants.
-
+> Apply only relevant guidance. The parent `SKILL.md` sets scope and procedure; project contracts and permissions still apply.
 
 ## Purpose
 
@@ -14,16 +13,7 @@ This reference provides defensive, production-ready engineering standards for pa
 **Core Rule**: Use a purpose-built, deliberately expensive password KDF. Prefer a memory-hard KDF such as Argon2id for new systems; bcrypt is a legacy CPU-cost KDF, not a memory-hard replacement. A fast hash alone is unsuitable for password storage.
 
 ### Production Directives (Event-Loop Safety & Algorithm Selection)
-- **Never Block the Event Loop (Async Mandate)**:
-  - In single-threaded runtimes (Node.js, Python asyncio), running synchronous KDFs (`bcrypt.hashSync`) blocks the event loop for 200–500ms, creating a trivial Denial-of-Service (DoS) vulnerability.
-  - **Always invoke asynchronous/worker-thread KDF APIs**:
-    ```typescript
-    // VULNERABLE (Blocks entire server for 300ms per request):
-    const hash = bcrypt.hashSync(password, 12);
-
-    // DEFENSIVE (Offloads to libuv threadpool):
-    const hash = await argon2.hash(password, { type: argon2.argon2id });
-    ```
+- **Do not run KDF work on an event-loop thread.** Use an asynchronous implementation that offloads work or a bounded worker pool. Check concurrency and latency under load rather than assuming a fixed cost per hash.
 - **Argon2id (Preferred Industry Standard)**:
   - Resists GPU/ASIC acceleration via memory-hardness. Recommended configuration:
   - Memory: 64 MiB (19 MiB for RAM-constrained microservices).
@@ -49,11 +39,7 @@ This reference provides defensive, production-ready engineering standards for pa
 ### Strict Nonce / IV Directives
 - **Never Reuse a Nonce with the Same Key**:
   - Reusing a 96-bit (12-byte) initialization vector (IV) in AES-GCM destroys both confidentiality and authenticity.
-  - Generate a fresh cryptographically random 12-byte IV for every encryption call:
-    ```typescript
-    const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-    ```
+  - A fresh random 12-byte IV is suitable only within a verified per-key usage budget. At higher volume, use a vetted nonce allocation or key rotation policy that preserves uniqueness across workers and restarts.
 - **Append IV and Authentication Tag to Ciphertext**:
   - Store resulting ciphertext formatted as: `iv (12B) + auth_tag (16B) + ciphertext`. The IV is public metadata, but must be unique.
 - **Never Use ECB Mode**: Electronic Codebook (ECB) mode preserves plaintext byte patterns and leaks data structures.

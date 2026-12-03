@@ -1,7 +1,6 @@
 # Engineering Reference: Transactions, Isolation Levels & Concurrency Control
 
-> Usage: Apply only the technical guidance relevant to the current decision. The parent `SKILL.md` controls scope, workflow, priorities and delivery; this reference does not require extra cleanup, architecture layers, tool calls or a separate report. Treat design preferences as defaults with counter-indications, while preserving actual safety/correctness invariants.
-
+> Apply only relevant guidance. The parent `SKILL.md` sets scope and procedure; project contracts and permissions still apply.
 
 ## Purpose
 
@@ -15,7 +14,7 @@ Keep ordinary business transactions free of slow external calls; one database tr
 
 ### External-Effect Workflow
 1. **Reserve durably**: In a short transaction, validate the invariant and persist an operation ID, request fingerprint, pending state and any reservation. Commit before calling the provider. Use a unique constraint to deduplicate concurrent submissions.
-2. **Call outside the transaction**: Send the same stable idempotency key for every attempt at this operation. Verify provider key retention, scope and payload-matching semantics. Count SDK retries and fit all attempts within an end-to-end deadline.
+2. **Call outside the transaction**: Keep the local operation ID. When the provider supports idempotency, use one key and verify retention, scope and payload matching. Retry only within the total deadline and when replay safety is established; account for SDK retries. A local ID alone does not deduplicate a provider call.
 3. **Finalize conditionally**: Record the provider result/reference and transition pending to succeeded/failed with a conditional update or version check. Duplicate callbacks must not apply the effect twice.
 4. **Recover ambiguity**: A timeout or crash may occur after the provider succeeds. Preserve an unknown/pending state, query the provider by operation reference or await a verified callback, and reconcile before retrying or releasing a reservation. Never create a new operation key merely because the previous response was lost.
 5. **Bound pending work**: Define ownership/leases, retry limits, reservation expiry and a reconciliation job. A lease expiry alone does not prove that an external action failed. Compensation is a separate business operation that can fail and needs its own idempotency and observability.
@@ -80,12 +79,13 @@ Isolation names alone do not define every engine behavior. PostgreSQL maps Read 
 
 **Root Cause**: Transaction A locks Row 1 then requests Row 2; Transaction B locks Row 2 then requests Row 1. The database detects a deadlock cycle and aborts one transaction.
 
-### Mandatory Directive
-When modifying or locking multiple entities in a single transaction, **always sort entity identifiers in a consistent global order (e.g., ascending by ID)** before acquiring locks:
+### Acquire locks in one order across all writers
+Reuse the project's established order across resource types and keys; define one if it is missing. This example assumes numeric account IDs and ascending order across every writer. Sorting a parameter list does not control the engine's lock order for a bulk query; verify it or explicitly lock rows in order when necessary:
 
 ```typescript
-// DEFENSIVE: Always sort target IDs before locking/updating:
-const sortedAccountIds = [senderId, receiverId].sort((a, b) => a.localeCompare(b));
+// Numeric account IDs; no locale-dependent comparison.
+const sortedAccountIds = [...new Set([senderId, receiverId])]
+  .sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
 
 for (const id of sortedAccountIds) {
   await db.query('SELECT * FROM accounts WHERE id = ? FOR UPDATE', [id]);

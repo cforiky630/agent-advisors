@@ -39,7 +39,7 @@ Default to an inline self-review. Use a fresh read-only subagent only when avail
 - Deferral threshold: evidence that would justify a heavier alternative
 ```
 
-- APPROVE permits only the scoped proposal; it is not a global correctness guarantee.
+- APPROVE endorses only the scoped proposal. It does not grant execution permissions or guarantee correctness.
 - REVISE means apply the adjustment and continue within the user's existing authorization. A repeated REVISE does not automatically require the user.
 - Do not repeat consultation on unchanged evidence. Use a discriminating probe or a reversible alternative instead of an advisor loop.
 - ESCALATE_TO_USER is reserved for a missing user policy decision, authority, or material uncertainty that cannot be resolved safely from available evidence. State the concrete decision needed; stop only the affected action and continue independent work.
@@ -53,6 +53,6 @@ These are protocol expectations, not measured model outcomes. Use the manual out
 
 ## Combining Advisors and References
 
-Use the primary decision to select a leading perspective, then apply relevant constraints from other matched advisors. Reuse probe evidence, review each material risk once and combine verification/output. If advice differs, select the branch using the concrete invariant and applicable project policy; do not run competing advisor workflows.
+Use the primary decision to select one lead; others contribute only relevant constraints. An anti-trigger does not veto a separate in-scope decision. Reuse evidence and review each risk once. Keep scope and execution permissions fixed; preserve security, data integrity, and required behavior before choosing among project conventions or advisor defaults. If no authorized safe option remains, stop only the disputed action.
 
 Entrypoints govern task scope and delivery. Reference notes add technical detail under those rules; a reference checklist does not authorize unrelated cleanup, a fresh report or additional architecture layers. Installed skills keep the protocol self-contained; generated fallback rules factor identical blocks once and retain any advisor-specific differences.
